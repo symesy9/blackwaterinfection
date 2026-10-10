@@ -13,6 +13,7 @@ export default defineConfig({
       "src/features/wallet-checker/**/*.test.ts",
       "src/features/clearance/**/*.test.ts",
       "src/features/rattober/**/*.test.ts",
+      "src/features/reveal/**/*.test.ts",
     ],
   },
 });

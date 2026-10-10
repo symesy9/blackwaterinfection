@@ -10,6 +10,7 @@ import "./styles/homepage.css";
 import "./styles/site.css";
 import "./styles/facility-lockdown.css";
 import "./styles/rattober.css";
+import "./styles/reveal.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

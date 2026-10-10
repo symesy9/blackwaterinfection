@@ -13,6 +13,7 @@ import LogsPage from "./pages/LogsPage";
 import TeamPage from "./pages/TeamPage";
 import FaqsPage from "./pages/FaqsPage";
 import RattoberPage from "./pages/RattoberPage";
+const RevealPage = lazy(() => import("./pages/RevealPage"));
 import AdminRouteGuard from "./features/whitelist/components/AdminRouteGuard";
 import AdminLayout from "./features/whitelist/components/AdminLayout";
 import { CONTAINMENT_GAME_PUBLIC, FACILITY_LOCKDOWN, USE_NEW_HOMEPAGE } from "./lib/features";
@@ -83,6 +84,14 @@ export default function App() {
         <Route path="/team" element={<TeamPage />} />
         <Route path="/faqs" element={<FaqsPage />} />
         <Route path="/rattober" element={<RattoberPage />} />
+        <Route
+          path="/reveal"
+          element={
+            <Suspense fallback={<AdminFallback />}>
+              <RevealPage />
+            </Suspense>
+          }
+        />
         <Route
           path="/admin/login"
           element={

@@ -1,0 +1,24 @@
+/** Terminal copy per declassification stage (demo simulation only). */
+export const DECLASS_STAGE_LINES: readonly (readonly string[])[] = [
+  [
+    "SUBJECT RECORD FOUND",
+    "CLASSIFICATION: RESTRICTED",
+    "AWAITING AUTHORISATION",
+  ],
+  [
+    "VERIFYING SUBJECT OWNERSHIP",
+    "ACCESS CREDENTIALS ACCEPTED",
+    "CLEARANCE GRANTED",
+  ],
+  [
+    "INITIATING DECLASSIFICATION",
+    "ENCRYPTED RECORDS DETECTED",
+    "DECRYPTING SUBJECT DATA",
+  ],
+  [
+    "WARNING // RESTRICTED DATA",
+    "SECURITY OVERRIDE AUTHORISED",
+    "SUBJECT IDENTITY UNLOCKED",
+  ],
+  ["DECLASSIFICATION COMPLETE", "SUBJECT IDENTIFIED"],
+] as const;
