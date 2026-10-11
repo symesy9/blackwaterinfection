@@ -9,8 +9,20 @@ export const REVEAL_COLLECTION = {
 
 export const REVEAL_DEMO_STORAGE_KEY = "bw-reveal-demo-v1";
 
-/** Total terminal declassification sequence (~5–7s). */
-export const REVEAL_ANIMATION_MS = 6600;
+/**
+ * Per-stage timing. Early stages stay brisk; the override and payoff run longer
+ * so the reveal has time to land.
+ */
+export const REVEAL_STAGE_DURATIONS_MS = [1500, 1600, 1800, 2300, 2700] as const;
+
+/** Total terminal declassification sequence before the payoff hold. */
+export const REVEAL_ANIMATION_MS = REVEAL_STAGE_DURATIONS_MS.reduce(
+  (total, ms) => total + ms,
+  0,
+);
+
+/** Linger on the revealed portrait before the dossier opens. */
+export const REVEAL_PAYOFF_HOLD_MS = 1100;
 
 export const REVEAL_STAGES = [
   "SUBJECT LOCATED",

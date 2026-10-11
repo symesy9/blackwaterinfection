@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { mockRarityLabel } from "../lib/rarity";
 import type { MockSubject } from "../types";
 import SubjectPreview from "./SubjectPreview";
@@ -16,6 +17,11 @@ export default function RevealResultsPanel({
   onClose,
 }: RevealResultsPanelProps) {
   const active = subjects.find((s) => s.id === inspectId) ?? subjects[0];
+
+  useEffect(() => {
+    document.body.classList.add("rv-dossier-open");
+    return () => document.body.classList.remove("rv-dossier-open");
+  }, []);
 
   return (
     <div className="rv-dossier" role="dialog" aria-modal="true" aria-labelledby="rv-dossier-title">
@@ -36,9 +42,27 @@ export default function RevealResultsPanel({
           </button>
         </header>
 
+        {subjects.length > 1 ? (
+          <div className="rv-dossier__batch rv-dossier__batch--top">
+            <ul className="rv-dossier__tabs">
+              {subjects.map((s) => (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    className={`rv-dossier__tab${active?.id === s.id ? " is-active" : ""}${s.mockRarityTier !== "standard" ? ` rv-dossier__tab--${s.mockRarityTier}` : ""}`}
+                    onClick={() => onInspect(s.id)}
+                  >
+                    #{s.tokenId}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         <div className="rv-dossier__body">
           {active ? (
-            <div className="rv-dossier__hero">
+            <div className="rv-dossier__hero" key={active.id}>
               <SubjectPreview
                 variant={active.previewVariant}
                 revealed
@@ -46,6 +70,7 @@ export default function RevealResultsPanel({
                 practiceImageSrc={active.practiceImageSrc}
                 size="hero"
                 stamp="DECLASSIFIED"
+                revealEntrance
               />
               <div className="rv-dossier__hero-copy">
                 <p className="rv-dossier__token">DEMO #{active.tokenId}</p>
@@ -55,7 +80,7 @@ export default function RevealResultsPanel({
                 >
                   {mockRarityLabel(active.mockRarityTier)}
                 </p>
-                <dl className="rv-results__traits">
+                <dl className="rv-results__traits rv-results__traits--compact">
                   {active.mockTraits.map((t) => (
                     <div key={t.label}>
                       <dt>{t.label}</dt>
@@ -64,25 +89,6 @@ export default function RevealResultsPanel({
                   ))}
                 </dl>
               </div>
-            </div>
-          ) : null}
-
-          {subjects.length > 1 ? (
-            <div className="rv-dossier__batch">
-              <p className="rv-dossier__batch-label">Inspect each release</p>
-              <ul className="rv-dossier__tabs">
-                {subjects.map((s) => (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      className={`rv-dossier__tab${active?.id === s.id ? " is-active" : ""}${s.mockRarityTier !== "standard" ? ` rv-dossier__tab--${s.mockRarityTier}` : ""}`}
-                      onClick={() => onInspect(s.id)}
-                    >
-                      #{s.tokenId}
-                    </button>
-                  </li>
-                ))}
-              </ul>
             </div>
           ) : null}
         </div>

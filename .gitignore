@@ -3,3 +3,5 @@
 .env.*.local
 node_modules/
 dist/.DS_Store
+tools/reveal-manager/output/
+tools/reveal-manager/imports/

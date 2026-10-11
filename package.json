@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit",
+    "reveal-manager": "node --experimental-strip-types tools/reveal-manager/src/cli.ts",
     "rattober:manifest": "node scripts/generate-rattober-manifest.mjs && node scripts/generate-rattober-thumbnails.mjs",
     "rattober:thumbnails": "node scripts/generate-rattober-thumbnails.mjs"
   },

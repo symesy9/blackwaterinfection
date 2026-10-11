@@ -1,24 +1,44 @@
 /** Terminal copy per declassification stage (demo simulation only). */
 export const DECLASS_STAGE_LINES: readonly (readonly string[])[] = [
   [
+    ">> SIGNAL LOCK",
     "SUBJECT RECORD FOUND",
     "CLASSIFICATION: RESTRICTED",
-    "AWAITING AUTHORISATION",
   ],
   [
-    "VERIFYING SUBJECT OWNERSHIP",
-    "ACCESS CREDENTIALS ACCEPTED",
-    "CLEARANCE GRANTED",
+    "OWNERSHIP CONFIRMED",
+    "CLEARANCE: GRANTED",
+    "SEAL INTEGRITY: HOLDING",
   ],
   [
-    "INITIATING DECLASSIFICATION",
-    "ENCRYPTED RECORDS DETECTED",
-    "DECRYPTING SUBJECT DATA",
+    "BREACH SEQUENCE ARMED",
+    "ENCRYPTION FAILING",
+    "DECRYPT — DO NOT LOOK AWAY",
   ],
   [
-    "WARNING // RESTRICTED DATA",
+    "!! WARNING // RESTRICTED DATA",
     "SECURITY OVERRIDE AUTHORISED",
-    "SUBJECT IDENTITY UNLOCKED",
+    "IDENTITY SEAL CRACKING",
   ],
-  ["DECLASSIFICATION COMPLETE", "SUBJECT IDENTIFIED"],
+  ["DECLASSIFICATION COMPLETE", "SUBJECT IDENTIFIED", "FILE STATUS: OPEN"],
 ] as const;
+
+export function payoffLinesForTier(
+  tier: "standard" | "rare" | "unique",
+): readonly string[] {
+  if (tier === "unique") {
+    return [
+      "DECLASSIFICATION COMPLETE",
+      "!! UNIQUE SUBJECT IDENTIFIED",
+      "CONTAINMENT PRIORITY: CRITICAL",
+    ];
+  }
+  if (tier === "rare") {
+    return [
+      "DECLASSIFICATION COMPLETE",
+      "RARE SUBJECT IDENTIFIED",
+      "FILE STATUS: OPEN",
+    ];
+  }
+  return DECLASS_STAGE_LINES[4] ?? [];
+}

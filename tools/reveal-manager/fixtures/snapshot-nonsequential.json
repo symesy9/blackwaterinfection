@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "source": "fixture",
+  "contract": "0xB394A57c86317D7678B3f92154edc62648C750a0",
+  "chainId": 1,
+  "blockNumber": 21000000,
+  "blockHash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+  "mintedTokenIds": [9, 2, 4000, 5]
+}

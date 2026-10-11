@@ -29,6 +29,7 @@ const stagePaths = [
   "src/",
   "scripts/",
   "docs/",
+  "tools/",
   "supabase/",
   "package.json",
   "package-lock.json",

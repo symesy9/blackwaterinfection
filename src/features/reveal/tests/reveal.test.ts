@@ -1,5 +1,11 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { REVEAL_COLLECTION, REVEAL_STAGES } from "../config/constants";
+import {
+  REVEAL_ANIMATION_MS,
+  REVEAL_COLLECTION,
+  REVEAL_PAYOFF_HOLD_MS,
+  REVEAL_STAGE_DURATIONS_MS,
+  REVEAL_STAGES,
+} from "../config/constants";
 import { REVEAL_SEALED_ART } from "../data/practiceArt";
 import { MOCK_SUBJECTS } from "../data/mockSubjects";
 import {
@@ -138,6 +144,11 @@ describe("reveal demo safety", () => {
     expect(REVEAL_STAGES).toHaveLength(5);
     expect(REVEAL_STAGES[0]).toBe("SUBJECT LOCATED");
     expect(REVEAL_STAGES[4]).toBe("SUBJECT REVEALED");
+    expect(REVEAL_STAGE_DURATIONS_MS).toHaveLength(REVEAL_STAGES.length);
+    expect(REVEAL_ANIMATION_MS).toBe(
+      REVEAL_STAGE_DURATIONS_MS.reduce((total, ms) => total + ms, 0),
+    );
+    expect(REVEAL_ANIMATION_MS + REVEAL_PAYOFF_HOLD_MS).toBeGreaterThan(10_000);
   });
 });
 

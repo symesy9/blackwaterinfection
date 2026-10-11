@@ -16,13 +16,15 @@ export default function LiveSubjectRecord({ tokenId, walletLabel }: LiveSubjectR
         </div>
 
         <div className="rv-chamber__viewport">
-          {tokenId !== null ? (
-            <div className="rv-chamber__subject">
-              <SubjectPreview variant="alpha" sealed size="chamber" stamp="CLASSIFIED" />
-            </div>
-          ) : (
-            <p className="rv-chamber__empty">NO SUBJECT SELECTED</p>
-          )}
+          <div className="rv-chamber__subject">
+            <SubjectPreview
+              variant="alpha"
+              sealed
+              size="chamber"
+              stamp="CLASSIFIED"
+              signalStatic
+            />
+          </div>
         </div>
 
         <div className="rv-chamber__hud">
@@ -34,7 +36,9 @@ export default function LiveSubjectRecord({ tokenId, walletLabel }: LiveSubjectR
               <span className="rv-chamber__token-hash">#</span>
               {tokenId}
             </p>
-          ) : null}
+          ) : (
+            <p className="rv-chamber__codename">SELECT A SUBJECT BELOW</p>
+          )}
           {walletLabel ? (
             <p className="rv-chamber__codename">WALLET {walletLabel}</p>
           ) : null}

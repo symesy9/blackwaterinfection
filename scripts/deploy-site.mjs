@@ -17,6 +17,7 @@ const filesToStage = [
   "src/",
   "docs/",
   "scripts/",
+  "tools/",
   "supabase/",
   "package.json",
   "package-lock.json",

@@ -42,11 +42,20 @@ export default function ContainmentChamber({
                   sealed
                   size="chamber"
                   stamp="CLASSIFIED"
+                  signalStatic
                 />
               )}
             </div>
           ) : (
-            <p className="rv-chamber__empty">NO SUBJECT RECORD SELECTED</p>
+            <div className="rv-chamber__subject rv-chamber__subject--idle">
+              <SubjectPreview
+                variant="alpha"
+                sealed
+                size="chamber"
+                stamp="CLASSIFIED"
+                signalStatic
+              />
+            </div>
           )}
         </div>
 
@@ -62,14 +71,20 @@ export default function ContainmentChamber({
               </p>
               <p className="rv-chamber__codename">{display.codename}</p>
             </>
-          ) : null}
+          ) : (
+            <p className="rv-chamber__codename">AWAITING SUBJECT SELECTION</p>
+          )}
           {queueCount > 1 ? (
             <p className="rv-chamber__queue">
               DECLASS QUEUE: {queueCount} SUBJECT RECORDS
             </p>
           ) : null}
-          {!revealed && display ? (
-            <p className="rv-chamber__warning">ENCRYPTED — AUTHORISATION REQUIRED</p>
+          {!revealed ? (
+            <p className="rv-chamber__warning">
+              {display
+                ? "ENCRYPTED — AUTHORISATION REQUIRED"
+                : "RESTRICTED FEED — INTERFERENCE ACTIVE"}
+            </p>
           ) : null}
         </div>
       </div>

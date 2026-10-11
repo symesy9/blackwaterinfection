@@ -2,17 +2,20 @@ import { useEffect, useMemo, useState } from "react";
 import {
   REVEAL_ANIMATION_MS,
   REVEAL_OVERRIDE_STAGE_INDEX,
+  REVEAL_PAYOFF_HOLD_MS,
   REVEAL_PAYOFF_STAGE_INDEX,
+  REVEAL_STAGE_DURATIONS_MS,
   REVEAL_STAGES,
 } from "../config/constants";
 import { REVEAL_SEALED_ART, REVEAL_SEALED_ART_SIZE } from "../data/practiceArt";
 import {
   playAlarmSound,
   playAuthorisationSound,
+  playChargeSound,
   playMechanicalSound,
   playRevealImpactSound,
 } from "../lib/demoSound";
-import { DECLASS_STAGE_LINES } from "../lib/declassSequence";
+import { DECLASS_STAGE_LINES, payoffLinesForTier } from "../lib/declassSequence";
 import type { MockSubject } from "../types";
 import DeclassTypewriterLine from "./DeclassTypewriterLine";
 import SubjectPreview from "./SubjectPreview";
@@ -39,22 +42,19 @@ export default function RevealLabAnimation({
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const stageMs = REVEAL_ANIMATION_MS / REVEAL_STAGES.length;
   const showRevealedArt = stageIndex >= REVEAL_PAYOFF_STAGE_INDEX;
   const scanActive =
     stageIndex === 1 || stageIndex === 2 || stageIndex === REVEAL_OVERRIDE_STAGE_INDEX;
+  const chargeHot = stageIndex >= 2 && !showRevealedArt;
   const warningPhase = stageIndex === REVEAL_OVERRIDE_STAGE_INDEX;
   const clearPhase = stageIndex >= REVEAL_PAYOFF_STAGE_INDEX;
-  const showProgress = stageIndex === 2 || stageIndex === REVEAL_OVERRIDE_STAGE_INDEX;
 
-  const progressPct = useMemo(() => {
-    if (stageIndex < 2) return 0;
-    if (stageIndex === 2) return 58;
-    if (stageIndex === REVEAL_OVERRIDE_STAGE_INDEX) return 92;
-    return 100;
-  }, [stageIndex]);
-
-  const stageLines = DECLASS_STAGE_LINES[stageIndex] ?? [];
+  const stageLines = useMemo(() => {
+    if (stageIndex === REVEAL_PAYOFF_STAGE_INDEX) {
+      return payoffLinesForTier(leadSubject.mockRarityTier);
+    }
+    return DECLASS_STAGE_LINES[stageIndex] ?? [];
+  }, [leadSubject.mockRarityTier, stageIndex]);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -68,7 +68,10 @@ export default function RevealLabAnimation({
       if (!soundEnabled) return;
       if (index === 0) playAuthorisationSound();
       if (index === 1) playAuthorisationSound();
-      if (index === 2) playMechanicalSound();
+      if (index === 2) {
+        playMechanicalSound();
+        playChargeSound();
+      }
       if (index === REVEAL_OVERRIDE_STAGE_INDEX) playAlarmSound();
       if (index === REVEAL_PAYOFF_STAGE_INDEX) {
         playRevealImpactSound(leadSubject.mockRarityTier);
@@ -77,21 +80,35 @@ export default function RevealLabAnimation({
 
     sfxForStage(0);
 
+    let elapsed = 0;
     for (let i = 1; i < REVEAL_STAGES.length; i++) {
+      elapsed += REVEAL_STAGE_DURATIONS_MS[i - 1] ?? 0;
+      const index = i;
+      const at = elapsed;
       timers.push(
         window.setTimeout(() => {
-          setStageIndex(i);
-          sfxForStage(i);
-        }, stageMs * i),
+          setStageIndex(index);
+          sfxForStage(index);
+        }, at),
       );
     }
 
-    timers.push(window.setTimeout(onComplete, REVEAL_ANIMATION_MS + 450));
+    timers.push(
+      window.setTimeout(onComplete, REVEAL_ANIMATION_MS + REVEAL_PAYOFF_HOLD_MS),
+    );
 
     return () => {
       for (const t of timers) window.clearTimeout(t);
     };
-  }, [leadSubject.mockRarityTier, onComplete, reducedMotion, soundEnabled, stageMs]);
+  }, [leadSubject.mockRarityTier, onComplete, reducedMotion, soundEnabled]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onSkip();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onSkip]);
 
   if (reducedMotion) {
     return null;
@@ -101,12 +118,14 @@ export default function RevealLabAnimation({
     <div
       className={[
         "rv-declass",
+        `rv-declass--tier-${leadSubject.mockRarityTier}`,
         warningPhase ? "rv-declass--warning" : "",
-        clearPhase ? "rv-declass--clear" : "",
+        clearPhase ? "rv-declass--clear rv-declass--impact" : "",
         warningPhase ? "rv-declass--glitch" : "",
       ]
         .filter(Boolean)
         .join(" ")}
+      style={{ ["--rv-seq-ms" as string]: `${REVEAL_ANIMATION_MS}ms` }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="rv-declass-title"
@@ -114,6 +133,20 @@ export default function RevealLabAnimation({
       <div className="rv-declass__noise" aria-hidden="true" />
       <div className="rv-declass__scanlines" aria-hidden="true" />
       {warningPhase ? <div className="rv-declass__warn-flash" aria-hidden="true" /> : null}
+      {clearPhase ? (
+        <>
+          <div className="rv-declass__impact" aria-hidden="true" />
+          <div className="rv-declass__shock" aria-hidden="true" />
+          {leadSubject.mockRarityTier !== "standard" ? (
+            <div className="rv-declass__shock rv-declass__shock--late" aria-hidden="true" />
+          ) : null}
+        </>
+      ) : null}
+
+      <button type="button" className="rv-declass__skip" onClick={onSkip} autoFocus>
+        SKIP
+        <span className="rv-declass__skip-hint">ESC</span>
+      </button>
 
       <div className="rv-declass__panel">
         <header className="rv-declass__head">
@@ -137,9 +170,11 @@ export default function RevealLabAnimation({
         <div className="rv-declass__body">
           <div className="rv-declass__art-wrap">
             <div
-              className={`rv-declass__art${scanActive ? " is-scanning" : ""}${showRevealedArt ? " is-revealed" : ""}`}
+              className={`rv-declass__art${scanActive ? " is-scanning" : ""}${chargeHot ? " is-charging is-hot" : ""}${showRevealedArt ? " is-revealed is-unlocking" : ""}`}
             >
-              {!showRevealedArt ? (
+              <div
+                className={`rv-declass__sealed-layer${showRevealedArt ? " is-clearing" : ""}`}
+              >
                 <img
                   className="rv-declass__sealed-img"
                   src={REVEAL_SEALED_ART}
@@ -149,21 +184,43 @@ export default function RevealLabAnimation({
                   decoding="async"
                   draggable={false}
                 />
-              ) : (
-                <SubjectPreview
-                  variant={leadSubject.previewVariant}
-                  revealed
-                  rarityTier={leadSubject.mockRarityTier}
-                  practiceImageSrc={leadSubject.practiceImageSrc}
-                  size="hero"
-                />
-              )}
-              {scanActive ? <div className="rv-declass__scan-beam" aria-hidden="true" /> : null}
+              </div>
+              {showRevealedArt ? (
+                <>
+                  <div className="rv-declass__payoff-flash" aria-hidden="true" />
+                  <div className="rv-declass__payoff-ring" aria-hidden="true" />
+                  <div className="rv-declass__payoff-ring rv-declass__payoff-ring--late" aria-hidden="true" />
+                  <div className="rv-declass__revealed-layer">
+                    <SubjectPreview
+                      variant={leadSubject.previewVariant}
+                      revealed
+                      rarityTier={leadSubject.mockRarityTier}
+                      practiceImageSrc={leadSubject.practiceImageSrc}
+                      size="hero"
+                      revealEntrance
+                    />
+                  </div>
+                </>
+              ) : null}
+              {scanActive && !showRevealedArt ? (
+                <div className="rv-declass__scan-beam" aria-hidden="true" />
+              ) : null}
               <span
                 className={`rv-declass__stamp${showRevealedArt ? " is-declassified" : ""}`}
               >
                 {showRevealedArt ? "DECLASSIFIED" : "CLASSIFIED"}
               </span>
+              {showRevealedArt ? (
+                <span
+                  className={`rv-declass__callout rv-declass__callout--${leadSubject.mockRarityTier}`}
+                >
+                  {leadSubject.mockRarityTier === "unique"
+                    ? "UNIQUE"
+                    : leadSubject.mockRarityTier === "rare"
+                      ? "RARE"
+                      : "IDENTIFIED"}
+                </span>
+              ) : null}
             </div>
           </div>
 
@@ -183,14 +240,9 @@ export default function RevealLabAnimation({
               ))}
             </div>
 
-            {showProgress ? (
-              <div className="rv-declass__progress" aria-hidden="true">
-                <div
-                  className="rv-declass__progress-fill"
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-            ) : null}
+            <div className="rv-declass__progress" aria-hidden="true">
+              <div className="rv-declass__progress-fill" />
+            </div>
 
             <ol className="rv-declass__stages">
               {REVEAL_STAGES.map((label, index) => (
@@ -212,10 +264,6 @@ export default function RevealLabAnimation({
             ) : null}
           </div>
         </div>
-
-        <button type="button" className="rv-btn rv-btn--ghost rv-declass__skip" onClick={onSkip}>
-          SKIP SEQUENCE
-        </button>
       </div>
     </div>
   );
