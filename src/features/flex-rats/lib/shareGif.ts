@@ -19,11 +19,15 @@ function drawContain(
   ctx.drawImage(source, (size - drawW) / 2, (size - drawH) / 2, drawW, drawH);
 }
 
+/** Square GIF frames. 320px and 128 colours keep a long slideshow a few MB. */
+export const GIF_FRAME_SIZE = 320;
+const GIF_COLORS = 128;
+
 /** One frame per image, looping. `durationMs` is the full length of one play-through. */
 export async function imagesToGif(
   frames: readonly CanvasImageSource[],
   durationMs: number,
-  size = 480,
+  size = GIF_FRAME_SIZE,
 ): Promise<Blob> {
   if (frames.length === 0) throw new Error("There are no images to animate.");
   const gif = GIFEncoder();
@@ -35,10 +39,11 @@ export async function imagesToGif(
   const delay = Math.max(20, Math.round(durationMs / frames.length));
 
   for (const frame of frames) {
-    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, size, size);
     drawContain(ctx, frame, size);
     const pixels = ctx.getImageData(0, 0, size, size).data;
-    const palette = quantize(pixels, 256);
+    const palette = quantize(pixels, GIF_COLORS);
     const index = applyPalette(pixels, palette);
     gif.writeFrame(index, size, size, { palette, delay });
     await new Promise((resolve) => setTimeout(resolve, 0));

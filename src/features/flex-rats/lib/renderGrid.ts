@@ -188,3 +188,12 @@ export async function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
   if (!blob) throw new Error("The grid could not be encoded.");
   return blob;
 }
+
+/** Share still. JPEG is much smaller than a lossless grid and holds the line art. */
+export async function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((value) => resolve(value), "image/jpeg", 0.85);
+  });
+  if (!blob) throw new Error("The grid could not be encoded.");
+  return blob;
+}

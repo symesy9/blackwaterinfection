@@ -20,8 +20,8 @@ import {
   type RatTraitKey,
 } from "../lib/order";
 import { FLEX_MAX_RATS, FLEX_MAX_WALLETS, BW_RATS_OPENSEA_URL } from "../lib/limits";
-import { canvasToPng, renderFlexGrid, renderOpeningFrame } from "../lib/renderGrid";
-import { imagesToGif } from "../lib/shareGif";
+import { canvasToJpeg, canvasToPng, renderFlexGrid, renderOpeningFrame } from "../lib/renderGrid";
+import { GIF_FRAME_SIZE, imagesToGif } from "../lib/shareGif";
 import type { FlexRatRecord } from "../server/lookup";
 import { prepareWalletFields } from "../lib/wallets";
 
@@ -264,7 +264,7 @@ export default function FlexRatsExperience() {
       cell: gridCellSize(itemCount, columnCount, spacing, showTokenIds, EXPORT_EDGE),
       markMissing: true,
     });
-    return canvasToPng(canvas);
+    return canvasToJpeg(canvas);
   }
 
   function saveFile(blob: Blob, filename: string) {
@@ -282,7 +282,7 @@ export default function FlexRatsExperience() {
     try {
       const blob = await buildExport();
       if (!blob) return;
-      saveFile(blob, "blackwater-rats-grid.png");
+      saveFile(blob, "blackwater-rats-grid.jpg");
     } catch {
       setWarning("The grid could not be saved. Try the download again.");
     } finally {
@@ -296,7 +296,7 @@ export default function FlexRatsExperience() {
     try {
       const blob = await buildExport();
       if (!blob) return;
-      saveFile(blob, "blackwater-rats-grid.png");
+      saveFile(blob, "blackwater-rats-grid.jpg");
     } catch {
       setWarning("The grid could not be saved. Try the share again.");
     } finally {
@@ -326,10 +326,10 @@ export default function FlexRatsExperience() {
       });
       const frames: CanvasImageSource[] = [];
       if (logoOn && logo) {
-        frames.push(renderOpeningFrame(logo, "logo", 480));
+        frames.push(renderOpeningFrame(logo, "logo", GIF_FRAME_SIZE));
         frames.push(...rats);
       } else if (rats[0]) {
-        frames.push(renderOpeningFrame(rats[0], "cover", 480));
+        frames.push(renderOpeningFrame(rats[0], "cover", GIF_FRAME_SIZE));
         frames.push(...rats.slice(1));
       }
       saveFile(await imagesToGif(frames, gifSeconds * 1000), "blackwater-rats.gif");

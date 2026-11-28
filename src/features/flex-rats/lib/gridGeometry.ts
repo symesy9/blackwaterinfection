@@ -16,8 +16,8 @@ export type GridMetrics = {
 /** Longest side of the on-screen grid. */
 export const PREVIEW_EDGE = 1100;
 
-/** Longest side of a downloaded still. */
-export const EXPORT_EDGE = 3200;
+/** Longest side of a downloaded still. 1600 keeps a share image under about 1 MB. */
+export const EXPORT_EDGE = 1600;
 
 export function gridCellSize(
   count: number,
