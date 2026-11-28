@@ -14,6 +14,7 @@ export default defineConfig({
       "src/features/clearance/**/*.test.ts",
       "src/features/rattober/**/*.test.ts",
       "src/features/reveal/**/*.test.ts",
+      "src/features/flex-rats/**/*.test.ts",
       "tools/reveal-manager/**/*.test.ts",
     ],
   },

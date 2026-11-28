@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { canonicalJson } from "./canonicalJson.ts";
-import { isSuppliedCid, normaliseCid } from "./cid.ts";
+import { isIndividualIpfsUri, isSuppliedCid, normaliseCid } from "./cid.ts";
 import {
   CHAIN_ID,
   COLLECTION_CONTRACT,
@@ -12,6 +12,7 @@ import {
   type RevealStage,
 } from "./constants.ts";
 import type { CollectionImport, TokenRecord } from "./importCollection.ts";
+import { unresolvedTokenIds } from "./metadataOverrides.ts";
 import type { MintSnapshot } from "./snapshot.ts";
 import {
   contractTokenUri,
@@ -41,6 +42,20 @@ export function safetyReport(checks: SafetyCheck[]): SafetyReport {
 
 function check(id: string, pass: boolean, detail: string): SafetyCheck {
   return { id, pass, detail };
+}
+
+/** Names that must not be uploaded beside the extensionless token files. */
+export function unexpectedMetadataNames(entries: readonly { name: string; isFile: boolean }[]): string[] {
+  const unexpected: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isFile || !/^[1-9]\d*$/.test(entry.name)) {
+      unexpected.push(entry.name);
+      continue;
+    }
+    const id = Number(entry.name);
+    if (id < 1 || id > MAX_SUPPLY) unexpected.push(entry.name);
+  }
+  return unexpected;
 }
 
 function leaksSource(sealedText: string, token: TokenRecord, template: string): boolean {
@@ -163,6 +178,8 @@ export function evaluateSafety(args: {
         imageMismatches.add(id);
       } else if (canonicalJson(record.attributes ?? null) !== canonicalJson(token.attributes)) {
         imageMismatches.add(id);
+      } else if (isIndividualIpfsUri(token.sourceImageField)) {
+        if (record.image !== token.sourceImageField) imageMismatches.add(id);
       } else if (artCid && extension && record.image !== revealedImageUri(artCid, id, extension)) {
         imageMismatches.add(id);
       }
@@ -170,6 +187,26 @@ export function evaluateSafety(args: {
     }
   }
 
+  let unexpected: string[] = [];
+  try {
+    unexpected = unexpectedMetadataNames(
+      readdirSync(args.metadataDir, { withFileTypes: true }).map((entry) => ({
+        name: entry.name,
+        isFile: entry.isFile(),
+      })),
+    );
+  } catch {
+    unexpected = ["metadata directory"];
+  }
+  checks.push(
+    check(
+      "no-unexpected-files",
+      unexpected.length === 0,
+      unexpected.length === 0
+        ? `The metadata directory contains only extensionless token files 1 through ${MAX_SUPPLY}.`
+        : `Unexpected metadata entries: ${unexpected.slice(0, 8).join(", ")}. Upload the metadata folder itself, not a parent folder, and do not add .json names.`,
+    ),
+  );
   checks.push(
     check(
       "no-missing-token-ids",
@@ -245,13 +282,40 @@ export function evaluateSafety(args: {
         : "This stage does not require separate approval.",
     ),
   );
+  const unresolved = unresolvedTokenIds(args.collection.tokens);
+  const token307 = args.collection.tokens.find((token) => token.tokenId === 307);
+  const rotjaw = Boolean(
+    token307
+    && token307.name === "Rotjaw"
+    && token307.description === ""
+    && token307.attributes.length === 1
+    && token307.attributes[0]?.trait_type === "1/1"
+    && String(token307.attributes[0]?.value) === "Scavengers",
+  );
+  checks.push(
+    check(
+      "unresolved-token-307",
+      unresolved.length === 0,
+      unresolved.length === 0
+        ? rotjaw
+          ? "Token 307 is Rotjaw, a confirmed Scavengers 1/1. No extra traits were added."
+          : "Token 307 is not waiting on missing traits."
+        : "Token 307 is still a 1/1 with no standard traits. Symesy must confirm the attributes before this release can be production-ready.",
+    ),
+  );
+  const perTokenImages =
+    args.collection.tokens.length === MAX_SUPPLY &&
+    args.collection.tokens.every((token) => isIndividualIpfsUri(token.sourceImageField));
+  const artworkReady = isSuppliedCid(sealedCid) && (perTokenImages || isSuppliedCid(artCid)) && imageMismatches.size === 0;
   checks.push(
     check(
       "artwork-cids",
-      isSuppliedCid(sealedCid) && isSuppliedCid(artCid) && imageMismatches.size === 0,
-      isSuppliedCid(sealedCid) && isSuppliedCid(artCid)
-        ? "Sealed and revealed artwork CIDs were supplied."
-        : "Artwork CIDs are missing. Supply them after the images are uploaded. This tool does not invent CIDs.",
+      artworkReady,
+      perTokenImages && isSuppliedCid(sealedCid)
+        ? "Each token already has its own image CID. The sealed image CID is the live placeholder."
+        : isSuppliedCid(sealedCid) && isSuppliedCid(artCid)
+          ? "Sealed and revealed artwork CIDs were supplied."
+          : "Artwork CIDs are missing. Supply them after the images are uploaded. This tool does not invent CIDs.",
     ),
   );
 

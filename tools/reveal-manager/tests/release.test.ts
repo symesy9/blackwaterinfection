@@ -1,9 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { createRelease } from "../src/release.ts";
-import { REVEAL_STAGES, SEALED_NAME } from "../src/constants.ts";
+import { createRelease, recheckRelease } from "../src/release.ts";
+import { REVEAL_STAGES, SEALED_DESCRIPTION, SEALED_IMAGE_CID, SEALED_NAME } from "../src/constants.ts";
 import {
   ART_CID,
   fixtureSnapshot,
@@ -42,16 +43,16 @@ describe("staged releases", () => {
     }
     return [...ids].sort((a, b) => a - b);
   };
-  const at527 = mintedCount(527);
+  const at600 = mintedCount(600);
 
   it("uses the eight confirmed supply thresholds and requires approval for each", () => {
     expect(REVEAL_STAGES.map((stage) => stage.mintedAtLeast)).toEqual([
-      527, 1111, 1550, 2222, 2550, 3333, 3550, 4444,
+      600, 1111, 1550, 2222, 2550, 3333, 3550, 4444,
     ]);
     expect(REVEAL_STAGES.every((stage) => stage.requiresApproval)).toBe(true);
-    expect(at527).toHaveLength(527);
-    expect(at527).toContain(4000);
-    expect(at527).not.toContain(527);
+    expect(at600).toHaveLength(600);
+    expect(at600).toContain(4000);
+    expect(at600).not.toContain(600);
   });
 
   it("reveals non-sequential minted ids and keeps later mints sealed", () => {
@@ -61,8 +62,8 @@ describe("staged releases", () => {
     const outcome = createRelease({
       repoRoot,
       outDir: out,
-      stageId: "milestone-527",
-      snapshot: fixtureSnapshot(at527),
+      stageId: "milestone-600",
+      snapshot: fixtureSnapshot(at600),
       ...collection,
       approve: true,
       sealedImageCid: SEALED_CID,
@@ -72,29 +73,42 @@ describe("staged releases", () => {
     });
     expect(outcome.productionReady).toBe(true);
     expect(outcome.manifest?.revealedTokenIds).toContain(4000);
-    expect(outcome.manifest?.revealedTokenIds).not.toContain(527);
-    expect(outcome.manifest?.sealedTokenIds).toHaveLength(4444 - 527);
+    expect(outcome.manifest?.revealedTokenIds).not.toContain(600);
+    expect(outcome.manifest?.sealedTokenIds).toHaveLength(4444 - 600);
     expect(readToken(out, 4000).attributes).toEqual([
       { trait_type: "Sector", value: "sector-4000" },
       { trait_type: "Strain", value: "strain-4000" },
     ]);
     expect(readToken(out, 4000).image).toBe(`ipfs://${ART_CID}/4000.png`);
-    const sealed = readToken(out, 527);
+    const sealed = readToken(out, 600);
     expect(sealed.name).toBe(SEALED_NAME);
     expect(sealed.attributes).toBeUndefined();
-    expect(JSON.stringify(sealed)).not.toContain("sector-527");
+    expect(JSON.stringify(sealed)).not.toContain("sector-600");
     expect(existsSync(join(out, "metadata", "1.json"))).toBe(false);
     expect(outcome.manifest?.snapshot.blockHash).toBe(`0x${"ab".repeat(32)}`);
-  });
+    expect(outcome.manifest?.safety.checks.find((item) => item.id === "no-unexpected-files")?.pass).toBe(true);
 
-  it("requires explicit approval before the 527 release is ready", () => {
+    writeFileSync(join(out, "metadata", "1.json"), "{}\n");
+    writeFileSync(join(out, "metadata", "2"), "not-json");
+    const dirty = recheckRelease({
+      repoRoot,
+      outDir: out,
+      imagesDir: collection.imagesDir,
+      metadataDir: collection.metadataDir,
+    });
+    expect(dirty.productionReady).toBe(false);
+    expect(dirty.manifest?.safety.checks.find((item) => item.id === "no-unexpected-files")?.pass).toBe(false);
+    expect(dirty.manifest?.safety.checks.find((item) => item.id === "no-invalid-json")?.pass).toBe(false);
+  }, 30_000);
+
+  it("requires explicit approval before the 600 release is ready", () => {
     const dir = temp();
     const collection = writeCollection(join(dir, "collection"));
     const outcome = createRelease({
       repoRoot,
       outDir: join(dir, "initial"),
-      stageId: "milestone-527",
-      snapshot: fixtureSnapshot(at527),
+      stageId: "milestone-600",
+      snapshot: fixtureSnapshot(at600),
       ...collection,
       sealedImageCid: SEALED_CID,
       revealedArtCid: ART_CID,
@@ -103,7 +117,7 @@ describe("staged releases", () => {
     });
     expect(outcome.productionReady).toBe(false);
     expect(outcome.manifest?.safety.checks.find((check) => check.id === "owner-approval")?.pass).toBe(false);
-  });
+  }, 30_000);
 
   it(
     "is deterministic and preserves earlier reveals at later milestones",
@@ -120,16 +134,16 @@ describe("staged releases", () => {
     };
     const first = createRelease({
       repoRoot,
-      outDir: join(dir, "milestone-527-a"),
-      stageId: "milestone-527",
-      snapshot: fixtureSnapshot(at527),
+      outDir: join(dir, "milestone-600-a"),
+      stageId: "milestone-600",
+      snapshot: fixtureSnapshot(at600),
       ...ready,
     });
     const second = createRelease({
       repoRoot,
-      outDir: join(dir, "milestone-527-b"),
-      stageId: "milestone-527",
-      snapshot: fixtureSnapshot(at527, { blockNumber: 21_000_000 }),
+      outDir: join(dir, "milestone-600-b"),
+      stageId: "milestone-600",
+      snapshot: fixtureSnapshot(at600, { blockNumber: 21_000_000 }),
       ...ready,
     });
     expect(first.manifest?.contentHash).toBe(second.manifest?.contentHash);
@@ -142,7 +156,7 @@ describe("staged releases", () => {
         blockNumber: 21_000_050,
         blockHash: `0x${"aa".repeat(32)}`,
       }),
-      priorManifestPath: join(dir, "milestone-527-a", "manifest.json"),
+      priorManifestPath: join(dir, "milestone-600-a", "manifest.json"),
       ...collection,
       sealedImageCid: SEALED_CID,
       revealedArtCid: ART_CID,
@@ -153,7 +167,7 @@ describe("staged releases", () => {
     expect(unapproved.manifest?.safety.checks.find((check) => check.id === "owner-approval")?.pass).toBe(false);
 
     const thresholds = [1111, 1550, 2222, 2550, 3333, 3550, 4444];
-    let priorPath = join(dir, "milestone-527-a", "manifest.json");
+    let priorPath = join(dir, "milestone-600-a", "manifest.json");
     for (const [index, threshold] of thresholds.entries()) {
       const out = join(dir, `milestone-${threshold}`);
       const outcome = createRelease({
@@ -185,7 +199,7 @@ describe("staged releases", () => {
         blockNumber: 21_000_100,
         blockHash: `0x${"cd".repeat(32)}`,
       }),
-      priorManifestPath: join(dir, "milestone-527-a", "manifest.json"),
+      priorManifestPath: join(dir, "milestone-600-a", "manifest.json"),
       ...ready,
     });
     expect(dropped.productionReady).toBe(false);
@@ -209,7 +223,7 @@ describe("staged releases", () => {
     const low = createRelease({
       repoRoot,
       outDir: join(dir, "low"),
-      stageId: "milestone-527",
+      stageId: "milestone-600",
       snapshot: fixtureSnapshot([2, 5, 9]),
       ...collection,
       approve: true,
@@ -218,11 +232,26 @@ describe("staged releases", () => {
     expect(low.manifest).toBeNull();
     expect(existsSync(join(dir, "low", "metadata"))).toBe(false);
 
+    const superseded = createRelease({
+      repoRoot,
+      outDir: join(dir, "historical"),
+      stageId: "milestone-527",
+      snapshot: fixtureSnapshot(at600),
+      ...collection,
+      approve: true,
+      metadataDirectoryCid: METADATA_CID,
+      releasedAt: RELEASED_AT,
+    });
+    expect(superseded.productionReady).toBe(false);
+    expect(superseded.manifest).toBeNull();
+    expect(superseded.message).toContain("SUPERSEDED — HISTORICAL TEST ONLY");
+    expect(existsSync(join(dir, "historical", "metadata"))).toBe(false);
+
     const wrongChain = createRelease({
       repoRoot,
       outDir: join(dir, "chain"),
-      stageId: "milestone-527",
-      snapshot: fixtureSnapshot(at527, { chainId: 11155111 }),
+      stageId: "milestone-600",
+      snapshot: fixtureSnapshot(at600, { chainId: 11155111 }),
       ...collection,
       approve: true,
       releasedAt: RELEASED_AT,
@@ -234,8 +263,8 @@ describe("staged releases", () => {
     const missing = createRelease({
       repoRoot,
       outDir: join(dir, "missing"),
-      stageId: "milestone-527",
-      snapshot: fixtureSnapshot(at527),
+      stageId: "milestone-600",
+      snapshot: fixtureSnapshot(at600),
       ...collection,
       approve: true,
       releasedAt: RELEASED_AT,
@@ -244,4 +273,155 @@ describe("staged releases", () => {
     expect(readFileSync(join(dir, "missing", "rejected.json"), "utf8")).toContain("missing-metadata");
     expect(readFileSync(join(collection.metadataDir, "1.json"), "utf8")).toContain("Blackwater Rats #1");
   });
+
+  it("reveals Bueno CSV rows from their own image CIDs and keeps the live sealed file", () => {
+    const dir = temp();
+    const csvPath = join(dir, "metadata.csv");
+    const header = "id,name,description,image,Backgrounds,Clothing,Eyes,Factions,Fur,Head,Mouth,Hoodies,Masks,The Inner Eight,1/1";
+    const rows = [header];
+    const imageFor = (id: number) => {
+      const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
+      let n = id;
+      let suffix = "";
+      for (let i = 0; i < 24; i += 1) {
+        suffix += alphabet[n % 32]!;
+        n = Math.floor(n / 32);
+      }
+      return `ipfs://bafybei${suffix}`;
+    };
+    for (let id = 1; id <= 4444; id += 1) {
+      const image = imageFor(id);
+      const name = id === 4000 ? "Briarclaw" : `Blackwater Rats  #${id}`;
+      if (id === 7) {
+        rows.push(`${id},"${name}","",${image},Cyan,,,"Labs ",Toxic,,Toxic Whistle,Undertow,First Exposure,,`);
+      } else if (id === 178) {
+        rows.push(`${id},"Commander Rook","",${image},Blacksite,,,"Alpha-7 ",Ash,,Blackline Bite,Dutybound,Black order,Commander Rook,`);
+      } else if (id === 4000) {
+        rows.push(`${id},${name},"",${image},,,,,,,,,,,Rangers`);
+      } else {
+        rows.push(`${id},"${name}","",${image},Steel,Box Shirt,Blue Frequency,Scavengers,Crystallizes,Trucker,Payday,,,,`);
+      }
+    }
+    writeFileSync(csvPath, rows.join("\n"));
+    const ready = {
+      csvPath,
+      approve: true,
+      metadataDirectoryCid: METADATA_CID,
+      releasedAt: RELEASED_AT,
+    };
+    const first = createRelease({
+      repoRoot,
+      outDir: join(dir, "milestone-600-a"),
+      stageId: "milestone-600",
+      snapshot: fixtureSnapshot(at600),
+      ...ready,
+    });
+    const second = createRelease({
+      repoRoot,
+      outDir: join(dir, "milestone-600-b"),
+      stageId: "milestone-600",
+      snapshot: fixtureSnapshot(at600),
+      ...ready,
+    });
+    expect(first.productionReady).toBe(true);
+    expect(first.manifest?.contentHash).toBe(second.manifest?.contentHash);
+    expect(first.manifest?.artwork.revealedArtCid).toBeNull();
+    expect(first.manifest?.artwork.sealedImageCid).toBe(SEALED_IMAGE_CID);
+
+    const names = readdirSync(join(dir, "milestone-600-a", "metadata"));
+    expect(names).toHaveLength(4444);
+    expect(names.every((name) => !name.endsWith(".json"))).toBe(true);
+    expect(names).toContain("7");
+    expect(names).not.toContain("7.json");
+
+    const hoodie = readToken(join(dir, "milestone-600-a"), 7);
+    expect(hoodie.name).toBe("Blackwater Rats  #7");
+    expect(hoodie.description).toBe("");
+    expect(hoodie.image).toBe(imageFor(7));
+    expect(hoodie.attributes).toEqual([
+      { trait_type: "Backgrounds", value: "Cyan" },
+      { trait_type: "Factions", value: "Labs" },
+      { trait_type: "Fur", value: "Toxic" },
+      { trait_type: "Mouth", value: "Toxic Whistle" },
+      { trait_type: "Hoodies", value: "Undertow" },
+      { trait_type: "Masks", value: "First Exposure" },
+    ]);
+
+    const oneOfOne = readToken(join(dir, "milestone-600-a"), 4000);
+    expect(oneOfOne.name).toBe("Briarclaw");
+    expect(oneOfOne.attributes).toEqual([{ trait_type: "1/1", value: "Rangers" }]);
+    expect(oneOfOne.image).toBe(imageFor(4000));
+
+    const sealed = readToken(join(dir, "milestone-600-a"), 600);
+    expect(sealed).toEqual({
+      description: SEALED_DESCRIPTION,
+      image: `ipfs://${SEALED_IMAGE_CID}`,
+      name: SEALED_NAME,
+    });
+    expect(sealed.attributes).toBeUndefined();
+
+    const later = createRelease({
+      repoRoot,
+      outDir: join(dir, "milestone-1111"),
+      stageId: "milestone-1111",
+      snapshot: fixtureSnapshot(mintedCount(1111), {
+        blockNumber: 21_000_100,
+        blockHash: `0x${"11".repeat(32)}`,
+      }),
+      priorManifestPath: join(dir, "milestone-600-a", "manifest.json"),
+      ...ready,
+    });
+    expect(later.productionReady).toBe(true);
+    expect(readToken(join(dir, "milestone-1111"), 7).image).toBe(imageFor(7));
+    expect(readToken(join(dir, "milestone-1111"), 7).attributes).toEqual(hoodie.attributes);
+    expect(readToken(join(dir, "milestone-1111"), 4000).name).toBe("Briarclaw");
+    expect(readToken(join(dir, "milestone-1111"), 527).name).toBe("Blackwater Rats  #527");
+    expect(readToken(join(dir, "milestone-1111"), 1500)).toEqual(sealed);
+  }, 60_000);
+
+  it("keeps the official CSV unchanged, names token 307 Rotjaw, and generates deterministically", () => {
+    const csvPath = fileURLToPath(new URL("../imports/metadata.csv", import.meta.url));
+    const before = readFileSync(csvPath);
+    const dir = temp();
+    const ready = {
+      csvPath,
+      approve: true,
+      metadataDirectoryCid: METADATA_CID,
+      releasedAt: RELEASED_AT,
+    };
+    const first = createRelease({
+      repoRoot,
+      outDir: join(dir, "a"),
+      stageId: "milestone-600",
+      snapshot: fixtureSnapshot(at600),
+      ...ready,
+    });
+    const second = createRelease({
+      repoRoot,
+      outDir: join(dir, "b"),
+      stageId: "milestone-600",
+      snapshot: fixtureSnapshot(at600),
+      ...ready,
+    });
+    expect(readFileSync(csvPath).equals(before)).toBe(true);
+    expect(first.productionReady).toBe(true);
+    expect(second.manifest?.contentHash).toBe(first.manifest?.contentHash);
+    expect(first.manifest?.safety.checks.find((check) => check.id === "unresolved-token-307")?.pass).toBe(true);
+    expect(first.manifest?.safety.checks.find((check) => check.id === "no-leaked-traits")?.pass).toBe(true);
+    expect(readToken(join(dir, "a"), 307)).toMatchObject({
+      name: "Rotjaw",
+      description: "",
+      attributes: [{ trait_type: "1/1", value: "Scavengers" }],
+    });
+    expect(readToken(join(dir, "a"), 2).description).toBe("");
+    expect(readToken(join(dir, "a"), 2).attributes).toContainEqual({ trait_type: "Clothing", value: "Graveyard Coat" });
+    const sealed = readToken(join(dir, "a"), 3266);
+    expect(sealed).toEqual({
+      description: SEALED_DESCRIPTION,
+      image: `ipfs://${SEALED_IMAGE_CID}`,
+      name: SEALED_NAME,
+    });
+    expect(JSON.stringify(sealed)).not.toContain("Scrapjack");
+    expect(readdirSync(join(dir, "a", "metadata")).every((name) => !name.endsWith(".json"))).toBe(true);
+  }, 60_000);
 });

@@ -8,9 +8,11 @@ import {
   MAX_SUPPLY,
   REVEALED_ART_CID_PLACEHOLDER,
   SEALED_DESCRIPTION,
+  SEALED_IMAGE_CID,
   SEALED_IMAGE_CID_PLACEHOLDER,
   SEALED_NAME,
   allTokenIds,
+  historicalStageById,
   previousStage,
   stageById,
   type StageId,
@@ -19,8 +21,17 @@ import { releaseContentHash, sha256 } from "./hash.ts";
 import { importCollection, type CollectionImport, type ValidationIssue } from "./importCollection.ts";
 import { assertLocalOutputPath } from "./paths.ts";
 import { evaluateSafety, type SafetyReport } from "./safety.ts";
-import { parseMintSnapshot, type MintSnapshot } from "./snapshot.ts";
-import { revealedImageUri, sealedImageUri } from "./tokenUri.ts";
+import { overshootStaysInMilestoneBlock, parseMintSnapshot, type MintSnapshot, type SnapshotCrossing } from "./snapshot.ts";
+
+function crossingOf(snapshot: MintSnapshot): SnapshotCrossing | undefined {
+  if (snapshot.crossing) return snapshot.crossing;
+  if (!snapshot.evidence) return undefined;
+  return {
+    supplyBeforeBlock: snapshot.evidence.totalSupplyBeforeBlock,
+    supplyAtBlock: snapshot.evidence.totalMintedAtBlock,
+  };
+}
+import { metadataImageForToken, sealedImageUri } from "./tokenUri.ts";
 
 export type PriorRelease = {
   milestoneId: StageId;
@@ -37,6 +48,7 @@ export type ReleaseManifest = {
     source: MintSnapshot["source"];
     blockNumber: number;
     blockHash: string;
+    evidence?: MintSnapshot["evidence"];
   };
   eligibleTokenIds: number[];
   revealedTokenIds: number[];
@@ -63,6 +75,9 @@ export type ReleaseManifest = {
   initialApproval?: { approved: true } | null;
   validation: { status: "PASS" | "FAIL"; issues: ValidationIssue[] };
   safety: SafetyReport;
+  /** Production-ready only when every safety check passes. Anything else stays a local draft. */
+  releaseStatus: "draft" | "production-ready";
+  warnings: string[];
   productionReady: boolean;
 };
 
@@ -128,9 +143,64 @@ function revealedDocument(token: CollectionImport["tokens"][number], artCid: str
   return {
     name: token.name,
     description: token.description,
-    image: revealedImageUri(artCid, token.tokenId, extension),
+    image: metadataImageForToken(token.sourceImageField, token.tokenId, artCid, extension),
     attributes: token.attributes,
     ...token.extra,
+  };
+}
+
+function resolvedSealedCid(input: string | undefined): string | null {
+  if (input === undefined) return SEALED_IMAGE_CID;
+  return normaliseCid(input);
+}
+
+function readiness(safety: SafetyReport): "draft" | "production-ready" {
+  return safety.status === "PASS" ? "production-ready" : "draft";
+}
+
+function releaseWarnings(
+  collection: CollectionImport,
+  revealedTokenIds: readonly number[],
+  safety: SafetyReport,
+): string[] {
+  const warnings: string[] = [];
+  const revealed = new Set(revealedTokenIds);
+  for (const tokenId of collection.overrides.unresolvedTokenIds) {
+    if (!revealed.has(tokenId)) continue;
+    warnings.push(
+      `Token ${tokenId} is included in this reveal and still has no confirmed standard traits. This release is DRAFT / NOT PRODUCTION READY.`,
+    );
+  }
+  if (safety.status !== "PASS") {
+    const failed = safety.checks.filter((check) => !check.pass).map((check) => check.id);
+    warnings.push(`DRAFT / NOT PRODUCTION READY. Failed checks: ${failed.join(", ")}.`);
+  }
+  return warnings;
+}
+
+function validationBody(
+  collection: CollectionImport,
+  revealedTokenIds: readonly number[],
+  sealedTokenIds: readonly number[],
+  safety: SafetyReport,
+) {
+  const revealed = new Set(revealedTokenIds);
+  const unresolvedTokenIds = collection.overrides.unresolvedTokenIds.filter((tokenId) => revealed.has(tokenId));
+  const blockedChecks = safety.checks
+    .filter((check) => !check.pass)
+    .map((check) => ({ id: check.id, detail: check.detail }));
+  return {
+    status: collection.status,
+    releaseStatus: readiness(safety),
+    tokenCount: MAX_SUPPLY,
+    revealed: revealedTokenIds.length,
+    sealed: sealedTokenIds.length,
+    unresolved: unresolvedTokenIds.length,
+    unresolvedTokenIds,
+    blocked: blockedChecks.length,
+    blockedChecks,
+    issues: collection.issues,
+    audit: collection.audit,
   };
 }
 
@@ -148,7 +218,7 @@ export function createRelease(options: {
   outDir: string;
   stageId: string;
   snapshot: unknown;
-  imagesDir: string;
+  imagesDir?: string;
   metadataDir?: string;
   csvPath?: string;
   priorManifestPath?: string;
@@ -161,6 +231,13 @@ export function createRelease(options: {
   assertLocalOutputPath(options.repoRoot, options.outDir);
   if (!RELEASED_AT.test(options.releasedAt)) {
     return writeRejection(options.outDir, "releasedAt must be an ISO timestamp ending in Z.", []);
+  }
+  if (historicalStageById(options.stageId)) {
+    return writeRejection(
+      options.outDir,
+      `${options.stageId} is SUPERSEDED — HISTORICAL TEST ONLY. It cannot be approved or published.`,
+      [],
+    );
   }
   const stage = stageById(options.stageId);
   if (!stage) {
@@ -179,6 +256,13 @@ export function createRelease(options: {
     return writeRejection(
       options.outDir,
       `${snapshot.mintedTokenIds.length} minted tokens do not reach ${stage.label} (${stage.mintedAtLeast}).`,
+      [],
+    );
+  }
+  if (!overshootStaysInMilestoneBlock(stage.mintedAtLeast, snapshot.mintedTokenIds.length, crossingOf(snapshot))) {
+    return writeRejection(
+      options.outDir,
+      `${snapshot.mintedTokenIds.length} minted tokens are past ${stage.label}. This snapshot includes mints from after the first block that reached the milestone. Snapshot that crossing block. Do not use the latest supply.`,
       [],
     );
   }
@@ -206,14 +290,14 @@ export function createRelease(options: {
     metadataDir: options.metadataDir,
     csvPath: options.csvPath,
   });
-  if (collection.status !== "PASS" || !collection.imageExtension) {
+  if (collection.status !== "PASS" || (collection.imageMode !== "ipfs-file" && !collection.imageExtension)) {
     return writeRejection(options.outDir, "Collection import failed. Original files were not modified.", collection.issues);
   }
 
   const revealedTokenIds = unionTokenIds([snapshot.mintedTokenIds, prior?.revealedTokenIds ?? []]);
   const revealed = new Set(revealedTokenIds);
   const sealedTokenIds = allTokenIds().filter((id) => !revealed.has(id));
-  const sealedCid = options.sealedImageCid ? normaliseCid(options.sealedImageCid) : null;
+  const sealedCid = resolvedSealedCid(options.sealedImageCid);
   const artCid = options.revealedArtCid ? normaliseCid(options.revealedArtCid) : null;
   const metadataCid = options.metadataDirectoryCid ? normaliseCid(options.metadataDirectoryCid) : null;
   const byId = new Map(collection.tokens.map((token) => [token.tokenId, token]));
@@ -227,7 +311,7 @@ export function createRelease(options: {
       return writeRejection(options.outDir, `Token ${id} disappeared after a passing import.`, []);
     }
     const document = revealed.has(id)
-      ? revealedDocument(token, artCid ?? REVEALED_ART_CID_PLACEHOLDER, collection.imageExtension)
+      ? revealedDocument(token, artCid ?? REVEALED_ART_CID_PLACEHOLDER, collection.imageExtension ?? "")
       : sealedDocument(sealedCid ?? SEALED_IMAGE_CID_PLACEHOLDER);
     const text = canonicalJson(document);
     writeFileSync(join(metadataDir, String(id)), text);
@@ -258,6 +342,7 @@ export function createRelease(options: {
       source: snapshot.source,
       blockNumber: snapshot.blockNumber,
       blockHash: snapshot.blockHash,
+      ...(snapshot.evidence ? { evidence: snapshot.evidence } : {}),
     },
     eligibleTokenIds: snapshot.mintedTokenIds,
     revealedTokenIds,
@@ -282,13 +367,15 @@ export function createRelease(options: {
     ownerApproval: stage.requiresApproval && options.approve ? { approved: true } : null,
     validation: { status: "PASS", issues: [] },
     safety,
+    releaseStatus: readiness(safety),
+    warnings: releaseWarnings(collection, revealedTokenIds, safety),
     productionReady: safety.status === "PASS",
   };
   writeFileSync(join(options.outDir, "manifest.json"), canonicalJson(manifest));
   writeFileSync(join(options.outDir, "safety-report.json"), canonicalJson(safety));
   writeFileSync(
     join(options.outDir, "validation-report.json"),
-    canonicalJson({ status: "PASS", tokenCount: MAX_SUPPLY, issues: [] }),
+    canonicalJson(validationBody(collection, revealedTokenIds, sealedTokenIds, safety)),
   );
 
   return {
@@ -298,14 +385,14 @@ export function createRelease(options: {
     manifest,
     message: manifest.productionReady
       ? `${stage.label} is ready to review. Uploading and setBaseURI stay manual.`
-      : `${stage.label} was prepared but is not production-ready. Read safety-report.json.`,
+      : `${stage.label} DRAFT / NOT PRODUCTION READY. Read safety-report.json.`,
   };
 }
 
 export function applyArtworkCids(options: {
   repoRoot: string;
   outDir: string;
-  imagesDir: string;
+  imagesDir?: string;
   metadataDir?: string;
   csvPath?: string;
   sealedImageCid?: string;
@@ -323,7 +410,7 @@ export function applyArtworkCids(options: {
     metadataDir: options.metadataDir,
     csvPath: options.csvPath,
   });
-  if (collection.status !== "PASS" || !collection.imageExtension) {
+  if (collection.status !== "PASS" || (collection.imageMode !== "ipfs-file" && !collection.imageExtension)) {
     return writeRejection(options.outDir, "Collection import failed. Release files were left unchanged.", collection.issues);
   }
   if (collection.imageExtension !== existing.artwork.revealedArtExtension) {
@@ -359,7 +446,7 @@ export function applyArtworkCids(options: {
       return writeRejection(options.outDir, `Token ${id} is missing from the collection import.`, []);
     }
     const document = revealed.has(id)
-      ? revealedDocument(token, artCid ?? REVEALED_ART_CID_PLACEHOLDER, collection.imageExtension)
+      ? revealedDocument(token, artCid ?? REVEALED_ART_CID_PLACEHOLDER, collection.imageExtension ?? "")
       : sealedDocument(sealedCid ?? SEALED_IMAGE_CID_PLACEHOLDER);
     const text = canonicalJson(document);
     writeFileSync(join(metadataDir, String(id)), text);
@@ -407,10 +494,16 @@ export function applyArtworkCids(options: {
     },
     metadataDirectoryCid: metadataCid,
     safety,
+    releaseStatus: readiness(safety),
+    warnings: releaseWarnings(collection, existing.revealedTokenIds, safety),
     productionReady: safety.status === "PASS",
   };
   writeFileSync(join(options.outDir, "manifest.json"), canonicalJson(manifest));
   writeFileSync(join(options.outDir, "safety-report.json"), canonicalJson(safety));
+  writeFileSync(
+    join(options.outDir, "validation-report.json"),
+    canonicalJson(validationBody(collection, existing.revealedTokenIds, existing.sealedTokenIds, safety)),
+  );
   return {
     status: safety.status,
     productionReady: manifest.productionReady,
@@ -418,7 +511,7 @@ export function applyArtworkCids(options: {
     manifest,
     message: manifest.productionReady
       ? "Release matches the contract tokenURI format and is ready for manual publication."
-      : "CIDs were recorded, but the release is not production-ready.",
+      : "CIDs were recorded, but the release is DRAFT / NOT PRODUCTION READY.",
   };
 }
 
@@ -430,7 +523,7 @@ export function reloadRelease(outDir: string): ReleaseManifest {
 export function recheckRelease(options: {
   repoRoot: string;
   outDir: string;
-  imagesDir: string;
+  imagesDir?: string;
   metadataDir?: string;
   csvPath?: string;
 }): ReleaseOutcome {
@@ -485,10 +578,16 @@ export function recheckRelease(options: {
     ...existing,
     validation: { status: collection.status, issues: collection.issues },
     safety,
+    releaseStatus: readiness(safety),
+    warnings: releaseWarnings(collection, existing.revealedTokenIds, safety),
     productionReady: safety.status === "PASS",
   };
   writeFileSync(join(options.outDir, "manifest.json"), canonicalJson(manifest));
   writeFileSync(join(options.outDir, "safety-report.json"), canonicalJson(safety));
+  writeFileSync(
+    join(options.outDir, "validation-report.json"),
+    canonicalJson(validationBody(collection, existing.revealedTokenIds, existing.sealedTokenIds, safety)),
+  );
   return {
     status: safety.status,
     productionReady: manifest.productionReady,

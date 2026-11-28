@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isIndividualIpfsUri, isIpfsDirectoryUri } from "./cid.ts";
 import { MAX_SUPPLY, TOKEN_ID_END, TOKEN_ID_START } from "./constants.ts";
 import { parseCsv } from "./csv.ts";
+import { applyMetadataOverrides, type OverrideApplication } from "./metadataOverrides.ts";
 
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
 
@@ -27,11 +29,48 @@ export type ValidationIssue = {
   tokenId?: number;
 };
 
+export type ImageMode = "local-file" | "ipfs-file" | "mixed";
+
+export type TraitPopulation = {
+  trait_type: string;
+  populated: number;
+  blank: number;
+  uniqueValues: { value: string; count: number }[];
+};
+
+export type CsvAudit = {
+  columns: string[];
+  dataRows: number;
+  duplicateTokenIds: number[];
+  unexpectedTokenIds: string[];
+  missingNames: number[];
+  emptyDescriptions: number;
+  nonemptyDescriptions: number;
+  whitespace: { column: string; raw: string; trimmed: string; count: number }[];
+  images: {
+    individualFileUris: number;
+    directoryPaths: { tokenId: number; value: string }[];
+    invalid: { tokenId: number; value: string }[];
+    duplicateUris: { uri: string; tokenIds: number[] }[];
+    codecs: { prefix: string; count: number }[];
+  };
+  traits: TraitPopulation[];
+  special: {
+    hoodies: number;
+    masks: number;
+    innerEight: { tokenId: number; name: string; value: string }[];
+    oneOfOne: { tokenId: number; name: string; value: string }[];
+  };
+};
+
 export type CollectionImport = {
   status: "PASS" | "FAIL";
   tokens: TokenRecord[];
   imageExtension: string | null;
+  imageMode: ImageMode | null;
   issues: ValidationIssue[];
+  audit: CsvAudit | null;
+  overrides: OverrideApplication;
 };
 
 type ImageHit = { tokenId: number; fileName: string; extension: string };
@@ -204,14 +243,55 @@ function headerIndex(headers: string[], names: string[]): number {
   return -1;
 }
 
-function scanCsv(csvPath: string, issues: ValidationIssue[]): Map<number, Omit<TokenRecord, "imageFileName">> {
+type CsvScan = {
+  tokens: Map<number, Omit<TokenRecord, "imageFileName">>;
+  audit: CsvAudit;
+};
+
+function emptyAudit(columns: string[]): CsvAudit {
+  return {
+    columns,
+    dataRows: 0,
+    duplicateTokenIds: [],
+    unexpectedTokenIds: [],
+    missingNames: [],
+    emptyDescriptions: 0,
+    nonemptyDescriptions: 0,
+    whitespace: [],
+    images: {
+      individualFileUris: 0,
+      directoryPaths: [],
+      invalid: [],
+      duplicateUris: [],
+      codecs: [],
+    },
+    traits: [],
+    special: { hoodies: 0, masks: 0, innerEight: [], oneOfOne: [] },
+  };
+}
+
+function rememberTrim(
+  notes: Map<string, { column: string; raw: string; trimmed: string; count: number }>,
+  column: string,
+  raw: string,
+  trimmed: string,
+) {
+  if (raw === trimmed) return;
+  const key = `${column}\0${raw}`;
+  const existing = notes.get(key);
+  if (existing) existing.count += 1;
+  else notes.set(key, { column, raw, trimmed, count: 1 });
+}
+
+function scanCsv(csvPath: string, issues: ValidationIssue[]): CsvScan {
   const found = new Map<number, Omit<TokenRecord, "imageFileName">>();
+  const audit = emptyAudit([]);
   let text: string;
   try {
     text = readFileSync(csvPath, "utf8");
   } catch {
     issues.push(issue("missing-csv", `CSV cannot be read: ${csvPath}`));
-    return found;
+    return { tokens: found, audit };
   }
   let rows: string[][];
   try {
@@ -219,54 +299,156 @@ function scanCsv(csvPath: string, issues: ValidationIssue[]): Map<number, Omit<T
   } catch (error) {
     const message = error instanceof Error ? error.message : "CSV parse failed.";
     issues.push(issue("invalid-csv", message));
-    return found;
+    return { tokens: found, audit };
   }
   if (rows.length === 0) {
     issues.push(issue("invalid-csv", "CSV is empty."));
-    return found;
+    return { tokens: found, audit };
   }
   const headers = rows[0]!;
+  audit.columns = headers.map((header) => header.trim());
   const idIndex = headerIndex(headers, ["token_id", "tokenid", "id"]);
   const nameIndex = headerIndex(headers, ["name"]);
   const descriptionIndex = headerIndex(headers, ["description"]);
+  const imageIndex = headerIndex(headers, ["image", "image_file"]);
   if (idIndex < 0 || nameIndex < 0) {
     issues.push(issue("invalid-csv", "CSV must include token id and name columns."));
-    return found;
+    return { tokens: found, audit };
   }
-  const skip = new Set([idIndex, nameIndex, descriptionIndex, headerIndex(headers, ["image", "image_file"])]);
+  const skip = new Set([idIndex, nameIndex, descriptionIndex, imageIndex]);
+  const traitColumns = headers
+    .map((header, index) => ({ index, trait_type: header.trim() }))
+    .filter((column) => !skip.has(column.index) && column.trait_type.length > 0);
+  const traitCounts = new Map<string, { populated: number; blank: number; values: Map<string, number> }>();
+  for (const column of traitColumns) {
+    traitCounts.set(column.trait_type, { populated: 0, blank: 0, values: new Map() });
+  }
+  const trims = new Map<string, { column: string; raw: string; trimmed: string; count: number }>();
+  const imageOwners = new Map<string, number[]>();
+  const codecs = new Map<string, number>();
+  audit.dataRows = rows.length - 1;
+
   for (const row of rows.slice(1)) {
-    const id = parseTokenId((row[idIndex] ?? "").trim());
+    const rawId = row[idIndex] ?? "";
+    const id = parseTokenId(rawId.trim());
+    if (rawId !== rawId.trim()) rememberTrim(trims, "id", rawId, rawId.trim());
     if (id === null || id < TOKEN_ID_START || id > TOKEN_ID_END) {
-      issues.push(issue("unexpected-id", `CSV row has unexpected token id ${row[idIndex] ?? ""}.`, id ?? undefined));
+      audit.unexpectedTokenIds.push(rawId.trim());
+      issues.push(issue("unexpected-id", `CSV row has unexpected token id ${rawId}.`, id ?? undefined));
       continue;
     }
     if (found.has(id)) {
+      audit.duplicateTokenIds.push(id);
       issues.push(issue("duplicate-record", `CSV repeats token ${id}.`, id));
       continue;
     }
-    const name = (row[nameIndex] ?? "").trim();
+    const rawName = row[nameIndex] ?? "";
+    const name = rawName.trim();
+    rememberTrim(trims, "name", rawName, name);
     if (!name) {
+      audit.missingNames.push(id);
       issues.push(issue("missing-name", `CSV token ${id} has no name.`, id));
       continue;
     }
+    const rawDescription = descriptionIndex >= 0 ? (row[descriptionIndex] ?? "") : "";
+    const description = rawDescription.trim();
+    if (descriptionIndex >= 0) {
+      rememberTrim(trims, "description", rawDescription, description);
+      if (description) audit.nonemptyDescriptions += 1;
+      else audit.emptyDescriptions += 1;
+    }
+
     const attributes: TraitAttribute[] = [];
-    headers.forEach((header, index) => {
-      if (skip.has(index)) return;
-      const trait = header.trim();
-      const value = (row[index] ?? "").trim();
-      if (!trait || !value) return;
-      attributes.push({ trait_type: trait, value });
-    });
+    for (const column of traitColumns) {
+      const rawValue = row[column.index] ?? "";
+      const value = rawValue.trim();
+      rememberTrim(trims, column.trait_type, rawValue, value);
+      const tally = traitCounts.get(column.trait_type)!;
+      if (!value) {
+        tally.blank += 1;
+        continue;
+      }
+      tally.populated += 1;
+      tally.values.set(value, (tally.values.get(value) ?? 0) + 1);
+      attributes.push({ trait_type: column.trait_type, value });
+      if (column.trait_type === "Hoodies") audit.special.hoodies += 1;
+      if (column.trait_type === "Masks") audit.special.masks += 1;
+      if (column.trait_type === "The Inner Eight") {
+        audit.special.innerEight.push({ tokenId: id, name, value });
+      }
+      if (column.trait_type === "1/1") {
+        audit.special.oneOfOne.push({ tokenId: id, name, value });
+      }
+    }
+
+    let sourceImageField: string | null = null;
+    if (imageIndex >= 0) {
+      const rawImage = row[imageIndex] ?? "";
+      const image = rawImage.trim();
+      rememberTrim(trims, "image", rawImage, image);
+      if (image) {
+        if (isIndividualIpfsUri(image)) {
+          sourceImageField = image;
+          audit.images.individualFileUris += 1;
+          const cid = image.slice("ipfs://".length);
+          const prefix = cid.slice(0, 7);
+          codecs.set(prefix, (codecs.get(prefix) ?? 0) + 1);
+          const owners = imageOwners.get(image) ?? [];
+          owners.push(id);
+          imageOwners.set(image, owners);
+          if (owners.length === 2) {
+            issues.push(issue("duplicate-image", `Image ${image} is used by more than one token.`, id));
+          }
+        } else if (isIpfsDirectoryUri(image)) {
+          audit.images.directoryPaths.push({ tokenId: id, value: image });
+          issues.push(
+            issue(
+              "ipfs-directory-path",
+              `Token ${id} image is a directory path. Bueno rows need one file CID each.`,
+              id,
+            ),
+          );
+        } else if (image.startsWith("ipfs://")) {
+          audit.images.invalid.push({ tokenId: id, value: image });
+          issues.push(issue("invalid-ipfs-image", `Token ${id} image is not a valid IPFS file URI.`, id));
+        } else {
+          sourceImageField = image;
+        }
+      }
+    }
+
     found.set(id, {
       tokenId: id,
       name,
-      description: descriptionIndex >= 0 ? (row[descriptionIndex] ?? "").trim() : "",
+      description,
       attributes,
-      sourceImageField: null,
+      sourceImageField,
       extra: {},
     });
   }
-  return found;
+
+  for (const [uri, tokenIds] of imageOwners) {
+    if (tokenIds.length > 1) audit.images.duplicateUris.push({ uri, tokenIds });
+  }
+  audit.images.codecs = [...codecs.entries()]
+    .map(([prefix, count]) => ({ prefix, count }))
+    .sort((a, b) => a.prefix.localeCompare(b.prefix));
+  audit.whitespace = [...trims.values()].sort((a, b) => a.column.localeCompare(b.column) || a.raw.localeCompare(b.raw));
+  audit.traits = traitColumns.map((column) => {
+    const tally = traitCounts.get(column.trait_type)!;
+    return {
+      trait_type: column.trait_type,
+      populated: tally.populated,
+      blank: tally.blank,
+      uniqueValues: [...tally.values.entries()]
+        .map(([value, count]) => ({ value, count }))
+        .sort((a, b) => a.value.localeCompare(b.value)),
+    };
+  });
+  audit.special.innerEight.sort((a, b) => a.tokenId - b.tokenId);
+  audit.special.oneOfOne.sort((a, b) => a.tokenId - b.tokenId);
+  audit.duplicateTokenIds.sort((a, b) => a - b);
+  return { tokens: found, audit };
 }
 
 function imageReferenceIssue(record: Omit<TokenRecord, "imageFileName">, image: ImageHit): ValidationIssue | null {
@@ -286,7 +468,7 @@ function imageReferenceIssue(record: Omit<TokenRecord, "imageFileName">, image: 
 }
 
 export function importCollection(options: {
-  imagesDir: string;
+  imagesDir?: string;
   metadataDir?: string;
   csvPath?: string;
 }): CollectionImport {
@@ -294,43 +476,64 @@ export function importCollection(options: {
   if (!options.metadataDir && !options.csvPath) {
     issues.push(issue("missing-metadata", "Provide a metadata directory or a CSV export."));
   }
-  const images = scanImages(options.imagesDir, issues);
+  const images = options.imagesDir ? scanImages(options.imagesDir, issues) : new Map<number, ImageHit>();
   const json = options.metadataDir ? scanMetadata(options.metadataDir, issues) : new Map<number, MetaHit>();
-  const csv = options.csvPath ? scanCsv(options.csvPath, issues) : new Map<number, Omit<TokenRecord, "imageFileName">>();
+  const csv = options.csvPath ? scanCsv(options.csvPath, issues) : null;
 
   const tokens: TokenRecord[] = [];
   const extensions = new Set<string>();
   for (let id = TOKEN_ID_START; id <= TOKEN_ID_END; id += 1) {
     const image = images.get(id);
     const fromJson = json.get(id)?.record;
-    const fromCsv = csv.get(id);
-    if (!image) issues.push(issue("missing-image", `Token ${id} has no image file.`, id));
-    if (!fromJson && !fromCsv) issues.push(issue("missing-metadata", `Token ${id} has no metadata.`, id));
-    if (fromJson && fromCsv) {
-      if (fromJson.name !== fromCsv.name) {
-        issues.push(issue("duplicate-record", `Token ${id} JSON and CSV names disagree.`, id));
-      }
+    const fromCsv = csv?.tokens.get(id);
+    if (fromJson && fromCsv && fromJson.name !== fromCsv.name) {
+      issues.push(issue("duplicate-record", `Token ${id} JSON and CSV names disagree.`, id));
     }
-    const record = fromJson ?? fromCsv;
-    if (!image || !record) continue;
-    extensions.add(image.extension);
-    const broken = imageReferenceIssue(record, image);
-    if (broken) issues.push(broken);
-    tokens.push({ ...record, imageFileName: image.fileName });
+    const base = fromJson ?? fromCsv;
+    if (!base) {
+      issues.push(issue("missing-metadata", `Token ${id} has no metadata.`, id));
+      continue;
+    }
+    const csvImage = fromCsv?.sourceImageField ?? null;
+    const sourceImageField = typeof csvImage === "string" && isIndividualIpfsUri(csvImage) ? csvImage : base.sourceImageField;
+    const record = { ...base, sourceImageField };
+    const ipfsImage = isIndividualIpfsUri(sourceImageField);
+    if (!image && !ipfsImage) issues.push(issue("missing-image", `Token ${id} has no image file.`, id));
+    if (!image && !ipfsImage) continue;
+    if (image) {
+      extensions.add(image.extension);
+      const broken = imageReferenceIssue(record, image);
+      if (broken) issues.push(broken);
+    }
+    tokens.push({ ...record, imageFileName: image?.fileName ?? "" });
   }
 
-  if (images.size !== MAX_SUPPLY && issues.every((item) => item.code !== "missing-image")) {
+  const ipfsTokens = tokens.filter((token) => isIndividualIpfsUri(token.sourceImageField)).length;
+  const imageMode: ImageMode | null =
+    tokens.length > 0 && ipfsTokens === tokens.length
+      ? "ipfs-file"
+      : ipfsTokens === 0 && extensions.size > 0
+        ? "local-file"
+        : ipfsTokens > 0
+          ? "mixed"
+          : null;
+  const fullyAddressed = imageMode === "ipfs-file" && tokens.length === MAX_SUPPLY;
+  if (!fullyAddressed && images.size !== MAX_SUPPLY && issues.every((item) => item.code !== "missing-image")) {
     issues.push(issue("missing-image", `Expected ${MAX_SUPPLY} images and found ${images.size}.`));
   }
   if (extensions.size > 1) {
     issues.push(issue("mixed-extensions", `Images use more than one extension: ${[...extensions].sort().join(", ")}.`));
   }
 
+  const corrected = applyMetadataOverrides(tokens.sort((a, b) => a.tokenId - b.tokenId));
   const status = issues.length === 0 ? "PASS" : "FAIL";
   return {
     status,
-    tokens: tokens.sort((a, b) => a.tokenId - b.tokenId),
+    tokens: corrected.tokens,
     imageExtension: extensions.size === 1 ? [...extensions][0]! : null,
+    imageMode,
     issues,
+    audit: csv?.audit ?? null,
+    overrides: corrected.application,
   };
 }

@@ -20,47 +20,54 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: "what-is-blackwater",
     category: "GENERAL",
     question: "What is Blackwater Labs / Infection Z-26?",
-    answer: `${HOME_PROJECT.name} is the Blackwater Labs NFT project — ${HOME_PROJECT.supply} subjects, one infection, and a story shaped by the community inside it. ${HOME_PROJECT.tagline}. Follow official channels for the latest transmissions and mint updates.`,
+    answer: `${HOME_PROJECT.name} is the Blackwater Labs NFT project — ${HOME_PROJECT.supply} subjects, one infection, and a story shaped by the community inside it. ${HOME_PROJECT.tagline}. The collection is minted out. Follow official channels for transmissions.`,
   },
   {
     id: "mint-date",
-    category: "MINT",
-    question: "When is the mint?",
-    answer: `The current mint date listed on the site is ${HOME_PROJECT.mintDate}. Always check the homepage and official Blackwater X (${BLACKWATER_X_URL}) for the latest confirmed timing.`,
+    category: "COLLECTION",
+    question: "Has the mint finished?",
+    answer: `Yes. Blackwater Rats minted out. The mint opened on ${HOME_PROJECT.mintDate}. All ${HOME_PROJECT.supply} Rats are now in circulation on ${HOME_PROJECT.chain}.`,
   },
   {
     id: "mint-details",
-    category: "MINT",
-    question: "What are the mint price, supply, and chain?",
-    answer: `Mint price: ${HOME_PROJECT.mintPrice}. Supply: ${HOME_PROJECT.supply}. Chain: ${HOME_PROJECT.chain}. These details are shown on the homepage and may be updated if official announcements change.`,
+    category: "COLLECTION",
+    question: "What were the supply, price, and chain?",
+    answer: `The collection is ${HOME_PROJECT.supply} Rats on ${HOME_PROJECT.chain}. The public mint price was ${HOME_PROJECT.mintPrice}. That mint is closed. View the collection on OpenSea, or build a holder grid with Flex Your Rats.`,
   },
   {
     id: "fcfs-apply",
     category: "FCFS",
-    question: "How do I apply for FCFS clearance?",
+    question: "Can I still apply for FCFS clearance?",
     answer:
-      "Visit the FCFS page (/fcfs) and complete the clearance sequence: follow Blackwater on X, share or repost the official post, enter your public X handle, submit your Ethereum wallet address, then apply. Each wallet can only register once.",
+      "No. The mint is closed, so FCFS applications are closed with it. Holders can view the collection on OpenSea or make a Flex Your Rats grid from the site.",
   },
   {
     id: "fcfs-guarantee",
     category: "FCFS",
-    question: "Does FCFS approval guarantee a mint spot?",
+    question: "Did FCFS approval guarantee a mint spot?",
     answer:
-      "No. FCFS approval provides mint eligibility only. Supply remains first come, first served at mint. After you apply, your submission is reviewed — approval is not automatic.",
+      "No. FCFS approval was mint eligibility only, and the mint was first come, first served. The collection is now minted out.",
   },
   {
     id: "whitelist",
     category: "WHITELIST",
-    question: "How do I check if I am whitelisted?",
+    question: "How do I check an old whitelist entry?",
     answer:
-      "Use the Whitelist Checker on the site (/whitelist). Enter your Ethereum wallet address to see whether it appears on the published whitelist.",
+      "The public mint is closed, so the live clearance checker is no longer a mint tool. Historical whitelist records stay in the lab's admin records.",
+  },
+  {
+    id: "flex-rats",
+    category: "TOOLS",
+    question: "What is Flex Your Rats?",
+    answer:
+      "Flex Your Rats (/flex) builds a shareable grid from the Blackwater Rats in the Ethereum wallets you enter. It does not connect a wallet or send a transaction. The grid can be downloaded and posted on X.",
   },
   {
     id: "infect-me",
     category: "TOOLS",
     question: "What is Infect Me?",
     answer:
-      "Infect Me (/infection) is the Blackwater Infection Station — upload your NFT PFP to generate an infected version and share the outbreak. It is a separate experience from FCFS or whitelist checking.",
+      "Infect Me (/infection) is the Blackwater Infection Station — upload your NFT PFP to generate an infected version and share the outbreak. It is a separate experience from the holder grid.",
   },
   {
     id: "social",

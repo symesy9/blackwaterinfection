@@ -87,12 +87,17 @@ export default function Transmission() {
                 ▶ PLAY CONTAINMENT PROTOCOL
               </Link>
             ) : null}
-            <Link to="/fcfs" className="bw-landing-actions__btn bw-landing-actions__btn--fcfs">
-              ◆ FCFS CLEARANCE
+            <Link to="/flex" className="bw-landing-actions__btn bw-landing-actions__btn--fcfs">
+              ◆ FLEX YOUR RATS
             </Link>
-            <Link to="/whitelist" className="bw-landing-actions__btn bw-landing-actions__btn--wl">
-              ✓ CHECK YOUR WHITELIST
-            </Link>
+            <a
+              href="https://opensea.io/collection/blackwater-rats"
+              className="bw-landing-actions__btn bw-landing-actions__btn--wl"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              VIEW ON OPENSEA
+            </a>
           </nav>
 
           <p className="rz2-soon" aria-live="polite">

@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit",
     "reveal-manager": "node --experimental-strip-types tools/reveal-manager/src/cli.ts",
+    "reveal-admin": "node --experimental-strip-types tools/reveal-manager/src/cli.ts admin",
     "rattober:manifest": "node scripts/generate-rattober-manifest.mjs && node scripts/generate-rattober-thumbnails.mjs",
     "rattober:thumbnails": "node scripts/generate-rattober-thumbnails.mjs"
   },
@@ -21,6 +22,7 @@
     "@supabase/supabase-js": "^2.49.8",
     "@tanstack/react-query": "^5.104.1",
     "firebase": "^12.14.0",
+    "gifenc": "^1.0.3",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-router-dom": "^7.18.1",

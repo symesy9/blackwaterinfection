@@ -4,6 +4,7 @@ import FacilityLockdownOverlay from "./components/FacilityLockdownOverlay";
 import ContainmentProtocol from "./pages/ContainmentProtocol";
 import InfectionStation from "./pages/InfectionStation";
 import HomePage from "./pages/HomePage";
+import FlexRatsPage from "./pages/FlexRatsPage";
 import Transmission from "./pages/Transmission";
 import WalletCheckerPage from "./pages/WalletCheckerPage";
 import WhitelistCheckerPage from "./pages/WhitelistCheckerPage";
@@ -78,6 +79,7 @@ export default function App() {
         <Route path="/wallet-checker" element={<WalletCheckerPage />} />
         <Route path="/whitelist" element={<WhitelistCheckerPage />} />
         <Route path="/fcfs" element={<FcfsPage />} />
+        <Route path="/flex" element={<FlexRatsPage />} />
         <Route path="/roadmap" element={<RoadmapPage />} />
         <Route path="/logs" element={<LogsPage />} />
         <Route path="/logs/:slug" element={<Navigate to="/logs" replace />} />

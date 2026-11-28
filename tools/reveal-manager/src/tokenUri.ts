@@ -1,3 +1,5 @@
+import { isIndividualIpfsUri } from "./cid.ts";
+
 /**
  * Mirrors ERC721SeaDrop.tokenURI:
  * - empty base URI → ""
@@ -20,6 +22,20 @@ export function metadataFileName(tokenId: number): string {
 
 export function revealedImageUri(artCid: string, tokenId: number, extension: string): string {
   return `ipfs://${artCid}/${tokenId}.${extension}`;
+}
+
+/**
+ * Prefer the per-token IPFS file URI from a Bueno export.
+ * Local image folders still resolve through a revealed-art directory CID.
+ */
+export function metadataImageForToken(
+  sourceImageField: string | null,
+  tokenId: number,
+  artCid: string,
+  extension: string,
+): string {
+  if (typeof sourceImageField === "string" && isIndividualIpfsUri(sourceImageField)) return sourceImageField;
+  return revealedImageUri(artCid, tokenId, extension);
 }
 
 export function sealedImageUri(imageCid: string): string {

@@ -4,7 +4,7 @@ export const REVEAL_COLLECTION = {
   contractAddress: "0xB394A57c86317D7678B3f92154edc62648C750a0",
   totalSupply: 4444,
   revealMilestone: 1111,
-  openseaUrl: "https://opensea.io/collection/blackwater-rats/overview",
+  openseaUrl: "https://opensea.io/collection/blackwater-rats",
 } as const;
 
 export const REVEAL_DEMO_STORAGE_KEY = "bw-reveal-demo-v1";

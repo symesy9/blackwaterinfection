@@ -271,7 +271,7 @@ export default function RevealPageContent() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  MINT ON OPENSEA
+                  VIEW ON OPENSEA
                 </a>
               </div>
 

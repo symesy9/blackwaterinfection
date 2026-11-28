@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "note": "Applied only while generating metadata. The imported Bueno CSV is never modified.",
+  "traitReplacements": [
+    {
+      "trait_type": "Backgrounds",
+      "from": "Musturd",
+      "to": "Mustard",
+      "expectedCount": 292,
+      "reason": "Misspelling of Mustard. The category has no separate Mustard value."
+    },
+    {
+      "trait_type": "Backgrounds",
+      "from": "Cobolt",
+      "to": "Cobalt",
+      "expectedCount": 324,
+      "reason": "Misspelling of Cobalt. The category has no separate Cobalt value."
+    },
+    {
+      "trait_type": "Clothing",
+      "from": "Gravyard Coat",
+      "to": "Graveyard Coat",
+      "expectedCount": 62,
+      "reason": "Misspelling of Graveyard. The category has no separate Graveyard Coat value."
+    },
+    {
+      "trait_type": "Clothing",
+      "from": "Sailer Scarf",
+      "to": "Sailor Scarf",
+      "expectedCount": 90,
+      "reason": "Misspelling of Sailor. Head already uses Sailor cap."
+    },
+    {
+      "trait_type": "Clothing",
+      "from": "Frok Coat",
+      "to": "Frock Coat",
+      "expectedCount": 17,
+      "reason": "Misspelling of Frock Coat. The category has no separate Frock Coat value."
+    },
+    {
+      "trait_type": "Clothing",
+      "from": "Wasteland_",
+      "to": "Wasteland",
+      "expectedCount": 110,
+      "reason": "Stray trailing underscore. Wasteland is already a background value and the intended word."
+    },
+    {
+      "trait_type": "Head",
+      "from": "Viking_",
+      "to": "Viking",
+      "expectedCount": 43,
+      "reason": "Stray trailing underscore. Viking is the intended word, and the category has no separate Viking value."
+    },
+    {
+      "trait_type": "Hoodies",
+      "from": "Outhbound",
+      "to": "Outbound",
+      "expectedCount": 1,
+      "reason": "Extra letter in Outbound. Used once, on The Archivist."
+    },
+    {
+      "trait_type": "Masks",
+      "from": "Black order",
+      "to": "Black Order",
+      "expectedCount": 20,
+      "reason": "Symesy confirmed trait-name formatting. Capitalise the second word. The spelling is unchanged."
+    },
+    {
+      "trait_type": "Mouth",
+      "from": "Infected jaw",
+      "to": "Infected Jaw",
+      "expectedCount": 57,
+      "reason": "Symesy confirmed trait-name formatting. Capitalise the second word. The spelling is unchanged."
+    },
+    {
+      "trait_type": "Head",
+      "from": "Flame mullet",
+      "to": "Flame Mullet",
+      "expectedCount": 120,
+      "reason": "Symesy confirmed trait-name formatting. Capitalise the second word. The spelling is unchanged."
+    },
+    {
+      "trait_type": "Head",
+      "from": "Old timer",
+      "to": "Old Timer",
+      "expectedCount": 68,
+      "reason": "Symesy confirmed trait-name formatting. Capitalise the second word. The spelling is unchanged."
+    },
+    {
+      "trait_type": "Eyes",
+      "from": "hypnosis",
+      "to": "Hypnosis",
+      "expectedCount": 98,
+      "reason": "Symesy confirmed trait-name formatting. Capitalise the existing word. Backgrounds already uses Hypnosis."
+    },
+    {
+      "trait_type": "Fur",
+      "from": "cadaver",
+      "to": "Cadaver",
+      "expectedCount": 412,
+      "reason": "Symesy confirmed trait-name formatting. Capitalise the existing word. The spelling is unchanged."
+    },
+    {
+      "trait_type": "Hoodies",
+      "from": "scrapborn",
+      "to": "Scrapborn",
+      "expectedCount": 1,
+      "reason": "Symesy confirmed trait-name formatting. Capitalise Scrapjack's hoodie so it matches the other Inner Eight hoodie names."
+    }
+  ],
+  "pendingConfirmation": [
+    {
+      "trait_type": "Head",
+      "from": "Don_",
+      "proposed": null,
+      "affectedTokens": 107,
+      "reason": "The trailing underscore looks accidental, but Don is not a clear intended word. It may be a name, an abbreviation, or a cut-off export. Left unchanged."
+    },
+    {
+      "trait_type": "Eyes",
+      "from": "Hunters Focus",
+      "proposed": null,
+      "affectedTokens": 149,
+      "reason": "Could be Hunters or Hunter's. The apostrophe is not unambiguous, so the current value stays."
+    }
+  ],
+  "tokenNamePatches": [
+    {
+      "tokenId": 307,
+      "matchName": "Blackwater Rats  #307",
+      "to": "Rotjaw",
+      "classification": { "trait_type": "1/1", "value": "Scavengers" },
+      "reason": "Symesy confirmed token 307 is the Scavengers 1/1 named Rotjaw. Blank standard traits are intentional. The image, empty description, and 1/1 value stay. No standard traits are added."
+    }
+  ],
+  "tokenAttributePatches": [
+    {
+      "tokenId": 3266,
+      "matchName": "Scrapjack",
+      "trait_type": "The Inner Eight",
+      "value": "Scrapjack",
+      "reason": "Symesy confirmed Scrapjack is the eighth member of The Inner Eight. Every other imported trait stays in place."
+    }
+  ],
+  "unresolvedTokens": [
+    {
+      "tokenId": 307,
+      "matchName": "Blackwater Rats  #307",
+      "reason": "Backstop only. If token 307 is still named Blackwater Rats  #307 and has a 1/1 with no standard traits, the Rotjaw confirmation was not applied. A confirmed Rotjaw name resolves this."
+    }
+  ]
+}

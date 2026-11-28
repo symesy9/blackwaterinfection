@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import HomeNav from "../components/home/HomeNav";
 import { BLACKWATER_OPENSEA_MINT_URL } from "../lib/blackwaterLinks";
 import { HOME_ASSETS } from "../lib/homeAssets";
@@ -126,12 +127,12 @@ export default function HomePage() {
 
               <dl className="bw-home__meta">
                 <div>
-                  <dt>Mint date</dt>
+                  <dt>Minted</dt>
                   <dd>{HOME_PROJECT.mintDate}</dd>
                 </div>
                 <div>
-                  <dt>Mint price</dt>
-                  <dd>{HOME_PROJECT.mintPrice}</dd>
+                  <dt>Status</dt>
+                  <dd>{HOME_PROJECT.status}</dd>
                 </div>
                 <div>
                   <dt>Supply</dt>
@@ -151,8 +152,11 @@ export default function HomePage() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Mint Here
+                View on OpenSea
               </a>
+              <Link to="/flex" className="bw-home__cta bw-home__cta--secondary">
+                Flex Your Rats
+              </Link>
             </div>
           </aside>
         </section>

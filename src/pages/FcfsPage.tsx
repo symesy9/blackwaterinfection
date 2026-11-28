@@ -1,12 +1,12 @@
 import { useEffect } from "react";
+import { Link } from "react-router-dom";
 import HomeNav from "../components/home/HomeNav";
-import FcfsApplicationForm from "../features/fcfs/components/FcfsApplicationForm";
-import { isSupabaseConfigured } from "../features/whitelist/lib/supabase";
+import { BLACKWATER_OPENSEA_MINT_URL } from "../lib/blackwaterLinks";
 import { HOME_ASSETS } from "../lib/homeAssets";
 
 export default function FcfsPage() {
   useEffect(() => {
-    document.title = "FCFS Clearance — Blackwater Labs";
+    document.title = "Minted Out — Blackwater Labs";
     document.documentElement.classList.add("rz2-page-scroll");
     document.body.classList.add("rz2-page-scroll", "bw-fcfs-active");
 
@@ -38,21 +38,26 @@ export default function FcfsPage() {
           <header className="fcfs-page__header">
             <p className="fcfs-page__eyebrow">Blackwater Labs</p>
             <h1 className="fcfs-page__title">
-              APPLY FOR FCFS<span className="fcfs-page__title-arrow"> →</span>
+              MINTED OUT<span className="fcfs-page__title-arrow"> →</span>
             </h1>
             <p className="fcfs-page__lead">
-              Complete the clearance sequence to apply for FCFS mint eligibility.
-              Follow → Share → X Handle → Wallet → Apply.
+              The mint is complete, so FCFS clearance is closed. The streets
+              belong to the holders now.
             </p>
           </header>
-
-          {!isSupabaseConfigured() ? (
-            <p className="fcfs-page__unavailable" role="alert">
-              FCFS applications are temporarily unavailable.
-            </p>
-          ) : (
-            <FcfsApplicationForm />
-          )}
+          <div className="fcfs-page__actions">
+            <a
+              className="bw-home__cta"
+              href={BLACKWATER_OPENSEA_MINT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View on OpenSea
+            </a>
+            <Link className="bw-home__cta bw-home__cta--secondary" to="/flex">
+              Flex Your Rats
+            </Link>
+          </div>
         </section>
       </main>
     </div>

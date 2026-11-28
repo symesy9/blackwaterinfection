@@ -14,7 +14,7 @@
   --bw-safe-left: env(safe-area-inset-left, 0px);
   --bw-mobile-header: calc(var(--bw-safe-top) + 2.35rem);
   --bw-poster-strip: 2.35rem;
-  --bw-poster-ui: calc(var(--bw-safe-bottom) + 13.35rem);
+  --bw-poster-ui: calc(var(--bw-safe-bottom) + 16.8rem);
   --bw-panel-lift: 0.8rem;
   --bw-hero-art-top: calc(var(--bw-mobile-header) + 5.45rem);
   --bw-wordmark-top: calc(var(--bw-mobile-header) + 0.85rem);
@@ -775,6 +775,11 @@ body.bw-home-menu-open {
   display: none;
 }
 
+.bw-home__cta--secondary {
+  display: flex;
+  background: transparent;
+}
+
 /* ── Mobile width tuning ── */
 
 @media (min-width: 393px) and (max-width: 1023px) {
@@ -785,7 +790,7 @@ body.bw-home-menu-open {
 
 @media (min-width: 402px) and (max-width: 1023px) {
   :root {
-    --bw-poster-ui: calc(var(--bw-safe-bottom) + 13.45rem);
+    --bw-poster-ui: calc(var(--bw-safe-bottom) + 16.9rem);
   }
 
   .bw-home__meta dd {
@@ -795,7 +800,7 @@ body.bw-home-menu-open {
 
 @media (min-width: 430px) and (max-width: 1023px) {
   :root {
-    --bw-poster-ui: calc(var(--bw-safe-bottom) + 13.4rem);
+    --bw-poster-ui: calc(var(--bw-safe-bottom) + 16.85rem);
     --bw-poster-strip: 2.5rem;
     --bw-hero-art-top: calc(var(--bw-mobile-header) + 5.1rem);
     --bw-wordmark-gutter: 2rem;
@@ -804,7 +809,7 @@ body.bw-home-menu-open {
 
 @media (max-width: 374px) {
   :root {
-    --bw-poster-ui: calc(var(--bw-safe-bottom) + 13rem);
+    --bw-poster-ui: calc(var(--bw-safe-bottom) + 16.45rem);
     --bw-poster-strip: 2.15rem;
     --bw-hero-art-top: calc(var(--bw-mobile-header) + 5.55rem);
     --bw-wordmark-gutter: 1.5rem;
@@ -825,7 +830,7 @@ body.bw-home-menu-open {
 @media (min-width: 768px) and (max-width: 1023px) {
   :root {
     --bw-hero-art-top: calc(var(--bw-mobile-header) + 4.85rem);
-    --bw-poster-ui: calc(var(--bw-safe-bottom) + 13.55rem);
+    --bw-poster-ui: calc(var(--bw-safe-bottom) + 17rem);
     --bw-wordmark-gutter: 1.75rem;
     --bw-wordmark-top: calc(var(--bw-mobile-header) + 1rem);
   }
@@ -1088,7 +1093,8 @@ body.bw-home-menu-open {
     border-color: rgba(201, 162, 39, 0.55);
   }
 
-  .bw-home__cta--ghost {
+  .bw-home__cta--ghost,
+  .bw-home__cta--secondary {
     display: flex;
     background: transparent;
   }

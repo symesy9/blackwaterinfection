@@ -5,3 +5,11 @@ node_modules/
 dist/.DS_Store
 tools/reveal-manager/output/
 tools/reveal-manager/imports/
+
+# Flex artwork library. The dev server reads RAT_ARTWORK_DIR. Do not commit the images.
+/public/artwork/
+/.local-artwork/
+
+# Local Flex checks and the 20-image quality trial. Not the site.
+.tmp-flex/
+tools/artwork-trial/

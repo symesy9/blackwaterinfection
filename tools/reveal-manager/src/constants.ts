@@ -30,10 +30,14 @@ export const DEFAULT_LOG_FROM_BLOCK = 23_800_000n;
 
 export const LOG_SCAN_CHUNK_SIZE = 9_000n;
 
-export const SEALED_NAME = "Blackwater Rats";
+/** Live sealed metadata served by the deployed contract. Unrevealed tokens must keep these bytes. */
+export const SEALED_NAME = "SUBJECT: UNKNOWN";
 
 export const SEALED_DESCRIPTION =
-  "This subject remains sealed until the next Blackwater Rats mint milestone.";
+  "IDENTITY: CLASSIFIED\nFACTION: UNKNOWN\nSTATUS: CONTAINED\n\nReveal pending.";
+
+/** Raw-file CID currently shared by every minted token. */
+export const SEALED_IMAGE_CID = "bafkreiehl54s6smdruvwnvgqu2xrtb2ou26zxyhqsdgdefsd5tkgjfrsti";
 
 /** Not a CID. Replaced only after the operator supplies a real artwork CID. */
 export const SEALED_IMAGE_CID_PLACEHOLDER = "__SEALED_IMAGE_CID__";
@@ -44,9 +48,15 @@ export const REVEALED_ART_CID_PLACEHOLDER = "__REVEALED_ART_CID__";
 /**
  * Supply thresholds confirmed by Symesy. Each number is a minted-token count,
  * not a token-id range. Every production release needs explicit owner approval.
+ * Reaching a count does not send a transaction.
+ *
+ * Snapshot policy: the block is the first one whose cumulative mint count
+ * reaches or passes the milestone. Every token minted in that block is
+ * eligible, even when the count goes past the milestone. Later mints stay
+ * sealed. Token ids come from mint events, not from assuming ids 1 through N.
  */
 export const REVEAL_STAGES = [
-  { id: "milestone-527", label: "Milestone 527", mintedAtLeast: 527, requiresApproval: true },
+  { id: "milestone-600", label: "Milestone 600", mintedAtLeast: 600, requiresApproval: true },
   { id: "milestone-1111", label: "Milestone 1111", mintedAtLeast: 1111, requiresApproval: true },
   { id: "milestone-1550", label: "Milestone 1550", mintedAtLeast: 1550, requiresApproval: true },
   { id: "milestone-2222", label: "Milestone 2222", mintedAtLeast: 2222, requiresApproval: true },
@@ -60,8 +70,26 @@ export type StageId = (typeof REVEAL_STAGES)[number]["id"];
 
 export type RevealStage = (typeof REVEAL_STAGES)[number];
 
+/** The 527 draft is kept as evidence. It is not a production stage. */
+export const HISTORICAL_RELEASES = [
+  {
+    id: "milestone-527",
+    label: "Milestone 527",
+    mintedAtLeast: 527,
+    marker: "SUPERSEDED — HISTORICAL TEST ONLY.",
+  },
+] as const;
+
+export type HistoricalStageId = (typeof HISTORICAL_RELEASES)[number]["id"];
+
+export type HistoricalRelease = (typeof HISTORICAL_RELEASES)[number];
+
 export function stageById(id: string): RevealStage | null {
   return REVEAL_STAGES.find((stage) => stage.id === id) ?? null;
+}
+
+export function historicalStageById(id: string): HistoricalRelease | null {
+  return HISTORICAL_RELEASES.find((stage) => stage.id === id) ?? null;
 }
 
 export function previousStage(id: StageId): RevealStage | null {

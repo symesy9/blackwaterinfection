@@ -7,6 +7,7 @@ import { REVEAL_STAGES } from "./constants.ts";
 import { importCollection } from "./importCollection.ts";
 import { assertLocalOutputPath } from "./paths.ts";
 import { buildPreviewHtml, PREVIEW_HOST, startPreviewServer } from "./preview.ts";
+import { startAdminServer } from "./adminServer.ts";
 import { applyArtworkCids, createRelease, recheckRelease, reloadRelease } from "./release.ts";
 
 export const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -47,19 +48,20 @@ Preparing a release writes files on this machine. It does not upload them,
 call setBaseURI, or change the live collection.
 
 Commands:
-  validate --images <dir> [--metadata <dir>] [--csv <file>] [--out <report.json>]
+  validate [--images <dir>] [--metadata <dir>] [--csv <file>] [--out <report.json>]
   snapshot --block <number> --out <snapshot.json> [--from-block <number>]
-  release --stage <milestone-527|milestone-1111|milestone-1550|milestone-2222|milestone-2550|milestone-3333|milestone-3550|milestone-4444>
-          --snapshot <file> --images <dir> [--metadata <dir>] [--csv <file>] --out <dir>
+  release --stage <milestone-600|milestone-1111|milestone-1550|milestone-2222|milestone-2550|milestone-3333|milestone-3550|milestone-4444>
+          --snapshot <file> [--images <dir>] [--metadata <dir>] [--csv <file>] --out <dir>
           --released-at <ISO> --approve [--prior <manifest.json>]
           [--sealed-image-cid <cid>] [--revealed-art-cid <cid>] [--metadata-cid <cid>]
-  apply-cids --release <dir> --images <dir> [--metadata <dir>] [--csv <file>]
+  apply-cids --release <dir> [--images <dir>] [--metadata <dir>] [--csv <file>]
           [--sealed-image-cid <cid>] [--revealed-art-cid <cid>] [--metadata-cid <cid>]
-  check --release <dir> --images <dir> [--metadata <dir>] [--csv <file>]
+  check --release <dir> [--images <dir>] [--metadata <dir>] [--csv <file>]
   preview --release <dir> [--serve]
+  admin [--port <number>]
 
 Stages: ${REVEAL_STAGES.map((stage) => `${stage.id} (${stage.mintedAtLeast})`).join(", ")}
-Preview server binds ${PREVIEW_HOST} only.
+Preview and admin servers bind ${PREVIEW_HOST} only. The admin does not approve releases or upload files.
 `;
 }
 
@@ -73,11 +75,18 @@ export async function run(argv: string[]): Promise<number> {
 
   if (command === "validate") {
     const report = importCollection({
-      imagesDir: required(flags, "images"),
+      imagesDir: text(flags, "images"),
       metadataDir: text(flags, "metadata"),
       csvPath: text(flags, "csv"),
     });
-    const body = canonicalJson({ status: report.status, imageExtension: report.imageExtension, issues: report.issues });
+    const body = canonicalJson({
+      status: report.status,
+      imageExtension: report.imageExtension,
+      imageMode: report.imageMode,
+      issues: report.issues,
+      audit: report.audit,
+      overrides: report.overrides,
+    });
     const out = text(flags, "out");
     if (out) {
       assertLocalOutputPath(REPO_ROOT, out);
@@ -99,7 +108,10 @@ export async function run(argv: string[]): Promise<number> {
       fromBlock ? BigInt(fromBlock) : undefined,
     );
     writeFileSync(out, canonicalJson(snapshot));
-    console.log(`Wrote ${snapshot.mintedTokenIds.length} minted token ids at block ${snapshot.blockNumber} ${snapshot.blockHash}`);
+    const crossing = snapshot.crossing
+      ? ` Supply before this block: ${snapshot.crossing.supplyBeforeBlock}. Supply at this block: ${snapshot.crossing.supplyAtBlock}.`
+      : "";
+    console.log(`Wrote ${snapshot.mintedTokenIds.length} minted token ids at block ${snapshot.blockNumber} ${snapshot.blockHash}.${crossing}`);
     return 0;
   }
 
@@ -110,7 +122,7 @@ export async function run(argv: string[]): Promise<number> {
       outDir: required(flags, "out"),
       stageId: required(flags, "stage"),
       snapshot,
-      imagesDir: required(flags, "images"),
+      imagesDir: text(flags, "images"),
       metadataDir: text(flags, "metadata"),
       csvPath: text(flags, "csv"),
       priorManifestPath: text(flags, "prior"),
@@ -128,7 +140,7 @@ export async function run(argv: string[]): Promise<number> {
     const outcome = applyArtworkCids({
       repoRoot: REPO_ROOT,
       outDir: required(flags, "release"),
-      imagesDir: required(flags, "images"),
+      imagesDir: text(flags, "images"),
       metadataDir: text(flags, "metadata"),
       csvPath: text(flags, "csv"),
       sealedImageCid: text(flags, "sealed-image-cid"),
@@ -143,7 +155,7 @@ export async function run(argv: string[]): Promise<number> {
     const outcome = recheckRelease({
       repoRoot: REPO_ROOT,
       outDir: required(flags, "release"),
-      imagesDir: required(flags, "images"),
+      imagesDir: text(flags, "images"),
       metadataDir: text(flags, "metadata"),
       csvPath: text(flags, "csv"),
     });
@@ -177,6 +189,21 @@ export async function run(argv: string[]): Promise<number> {
         });
       });
     }
+    return 0;
+  }
+
+  if (command === "admin") {
+    const portText = text(flags, "port");
+    const port = portText === undefined ? 4180 : Number(portText);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be an integer from 0 to 65535.");
+    const server = await startAdminServer({ repoRoot: REPO_ROOT, port });
+    console.log(`Reveal Admin ${server.url}`);
+    console.log("Local only. This dashboard does not upload, approve, or send transactions.");
+    await new Promise<void>((resolve) => {
+      process.once("SIGINT", () => {
+        void server.close().then(() => resolve());
+      });
+    });
     return 0;
   }
 
