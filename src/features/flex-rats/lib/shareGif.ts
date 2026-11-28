@@ -21,13 +21,23 @@ function drawContain(
 
 /** Square GIF frames. 320px and 128 colours keep a long slideshow a few MB. */
 export const GIF_FRAME_SIZE = 320;
+/** The logo frame stays up long enough to read the credit. */
+export const GIF_OPENING_HOLD_MS = 1500;
 const GIF_COLORS = 128;
 
-/** One frame per image, looping. `durationMs` is the full length of one play-through. */
+function frameDelays(count: number, durationMs: number, openingHoldMs: number): number[] {
+  if (count <= 1) return [Math.max(openingHoldMs, durationMs, 20)];
+  const opening = Math.max(20, openingHoldMs);
+  const each = Math.max(20, Math.round(Math.max(0, durationMs - opening) / (count - 1)));
+  return [opening, ...Array.from({ length: count - 1 }, () => each)];
+}
+
+/** One frame per image, looping. `durationMs` is the full play-through, including the opening hold. */
 export async function imagesToGif(
   frames: readonly CanvasImageSource[],
   durationMs: number,
   size = GIF_FRAME_SIZE,
+  openingHoldMs = GIF_OPENING_HOLD_MS,
 ): Promise<Blob> {
   if (frames.length === 0) throw new Error("There are no images to animate.");
   const gif = GIFEncoder();
@@ -36,16 +46,17 @@ export async function imagesToGif(
   canvas.height = size;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("The GIF could not be drawn.");
-  const delay = Math.max(20, Math.round(durationMs / frames.length));
+  const delays = frameDelays(frames.length, durationMs, openingHoldMs);
 
-  for (const frame of frames) {
+  for (let index = 0; index < frames.length; index += 1) {
+    const frame = frames[index]!;
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, size, size);
     drawContain(ctx, frame, size);
     const pixels = ctx.getImageData(0, 0, size, size).data;
     const palette = quantize(pixels, GIF_COLORS);
-    const index = applyPalette(pixels, palette);
-    gif.writeFrame(index, size, size, { palette, delay });
+    const indexed = applyPalette(pixels, palette);
+    gif.writeFrame(indexed, size, size, { palette, delay: delays[index] });
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 

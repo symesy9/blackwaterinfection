@@ -20,7 +20,7 @@ import {
   type RatTraitKey,
 } from "../lib/order";
 import { FLEX_MAX_RATS, FLEX_MAX_WALLETS, BW_RATS_OPENSEA_URL } from "../lib/limits";
-import { canvasToJpeg, canvasToPng, renderFlexGrid, renderOpeningFrame } from "../lib/renderGrid";
+import { canvasToJpeg, renderFlexGrid, renderOpeningFrame } from "../lib/renderGrid";
 import { GIF_FRAME_SIZE, imagesToGif } from "../lib/shareGif";
 import type { FlexRatRecord } from "../server/lookup";
 import { prepareWalletFields } from "../lib/wallets";
@@ -147,7 +147,7 @@ export default function FlexRatsExperience() {
         cell: previewCell,
         markMissing: artworkReady,
       });
-      const blob = await canvasToPng(canvas);
+      const blob = await canvasToJpeg(canvas);
       if (cancelled) return;
       if (previewObject.current) URL.revokeObjectURL(previewObject.current);
       const url = URL.createObjectURL(blob);
@@ -324,14 +324,15 @@ export default function FlexRatsExperience() {
         const image = images.get(id);
         return image ? [image] : [];
       });
-      const frames: CanvasImageSource[] = [];
-      if (logoOn && logo) {
-        frames.push(renderOpeningFrame(logo, "logo", GIF_FRAME_SIZE));
-        frames.push(...rats);
-      } else if (rats[0]) {
-        frames.push(renderOpeningFrame(rats[0], "cover", GIF_FRAME_SIZE));
-        frames.push(...rats.slice(1));
+      let mark = logo;
+      if (!mark) {
+        mark = await loadLocalImage(HOME_ASSETS.headerLogo);
+        if (mark) setLogo(mark);
       }
+      const frames: CanvasImageSource[] = [];
+      if (mark) frames.push(renderOpeningFrame(mark, "logo", GIF_FRAME_SIZE));
+      else if (rats[0]) frames.push(renderOpeningFrame(rats[0], "cover", GIF_FRAME_SIZE));
+      frames.push(...(mark ? rats : rats.slice(1)));
       saveFile(await imagesToGif(frames, gifSeconds * 1000), "blackwater-rats.gif");
     } catch {
       setWarning("The GIF could not be saved. Try the share again.");
