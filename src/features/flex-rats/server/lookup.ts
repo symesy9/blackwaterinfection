@@ -36,6 +36,7 @@ export type FlexLookupOptions = {
   alchemyKey?: string;
   rpcUrl?: string;
   fetch?: typeof fetch;
+  signal?: AbortSignal;
 };
 
 type AlchemyNft = {
@@ -75,6 +76,7 @@ async function fetchAlchemyWallet(
   owner: string,
   apiKey: string,
   fetchImpl: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<{ tokenIds: number[]; rats: FlexRatRecord[]; truncated: boolean }> {
   const rats: FlexRatRecord[] = [];
   let pageKey: string | undefined;
@@ -90,7 +92,7 @@ async function fetchAlchemyWallet(
     url.searchParams.set("pageSize", String(FLEX_ALCHEMY_PAGE_SIZE));
     if (pageKey) url.searchParams.set("pageKey", pageKey);
 
-    const response = await fetchImpl(url.toString());
+    const response = await fetchImpl(url.toString(), { signal });
     if (!response.ok) {
       throw new Error(`Alchemy NFT API HTTP ${response.status}`);
     }
@@ -125,10 +127,11 @@ function instanceIds(items: InstancePage["items"]): number[] {
   return ids;
 }
 
-async function readJson(url: string, fetchImpl: typeof fetch): Promise<InstancePage> {
+async function readJson(url: string, fetchImpl: typeof fetch, signal?: AbortSignal): Promise<InstancePage> {
   let lastStatus = 0;
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const response = await fetchImpl(url);
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const response = await fetchImpl(url, { signal });
     if (response.status === 429) {
       lastStatus = 429;
       await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
@@ -143,6 +146,7 @@ async function readJson(url: string, fetchImpl: typeof fetch): Promise<InstanceP
 async function tokenIdsFromBlockscout(
   owner: string,
   fetchImpl: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<{ tokenIds: number[]; truncated: boolean }> {
   const cached = idCache.get(owner);
   if (cached && cacheFresh(cached.at)) return cached;
@@ -153,7 +157,7 @@ async function tokenIdsFromBlockscout(
   let truncated = false;
 
   for (let page = 0; page < INSTANCE_PAGE_CAP; page += 1) {
-    const body = await readJson(url.toString(), fetchImpl);
+    const body = await readJson(url.toString(), fetchImpl, signal);
     if (!Array.isArray(body.items)) throw new Error("Collection index failed");
     for (const tokenId of instanceIds(body.items)) seen.add(tokenId);
     const next = body.next_page_params;
@@ -220,23 +224,26 @@ export async function lookupFlexRats(
   let truncated = false;
 
   for (const wallet of unique) {
+    if (options.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     try {
       if (alchemyKey) {
         try {
-          const alchemy = await fetchAlchemyWallet(wallet, alchemyKey, fetchImpl);
+          const alchemy = await fetchAlchemyWallet(wallet, alchemyKey, fetchImpl, options.signal);
           found.push(...alchemy.rats);
           reports.push({ address: wallet, status: "ok", count: alchemy.tokenIds.length });
           if (alchemy.truncated) truncated = true;
           continue;
-        } catch {
+        } catch (error) {
+          if (options.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
           /* The collection index is the fallback when the indexer is unavailable. */
         }
       }
-      const indexed = await tokenIdsFromBlockscout(wallet, fetchImpl);
+      const indexed = await tokenIdsFromBlockscout(wallet, fetchImpl, options.signal);
       found.push(...indexed.tokenIds.map(ratRecord));
       reports.push({ address: wallet, status: "ok", count: indexed.tokenIds.length });
       if (indexed.truncated) truncated = true;
     } catch (error) {
+      if (options.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
       reports.push({
         address: wallet,
         status: "error",

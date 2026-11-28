@@ -3,14 +3,13 @@ import { artworkRequestTokenId, isRatTokenId } from "./artworkPath";
 export { artworkRequestTokenId, isRatTokenId };
 
 /**
- * Browser base for the hosted library. Development serves `/artwork/rats`
- * from the local WebP folder. Production uses VITE_RAT_ARTWORK_BASE_URL.
+ * Browser base for the hosted library. The live site serves `/artwork/rats`.
+ * Set VITE_RAT_ARTWORK_BASE_URL only when the pictures move to another host.
  */
 export function flexArtworkBaseUrl(): string {
   const configured = import.meta.env.VITE_RAT_ARTWORK_BASE_URL?.trim();
   if (configured) return configured.replace(/\/+$/, "");
-  if (import.meta.env.DEV) return "/artwork/rats";
-  return "";
+  return "/artwork/rats";
 }
 
 /** One Rat image. The id is the filename, so no metadata lookup is involved. */

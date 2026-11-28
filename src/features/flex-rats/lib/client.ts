@@ -1,12 +1,10 @@
-import type { FlexLookupResult } from "../server/lookup";
+import { lookupFlexRats, type FlexLookupResult } from "../server/lookup";
 
+/** Local dev uses the Vite API. A custom host can override the live lookup. */
 export function flexRatsEndpoint(): string {
   if (import.meta.env.DEV) return "/api/flex-rats";
   const override = import.meta.env.VITE_FLEX_RATS_API?.trim();
-  if (override) return override;
-  const supabase = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, "");
-  if (supabase) return `${supabase}/functions/v1/flex-rats`;
-  return "";
+  return override || "";
 }
 
 export async function searchFlexRats(
@@ -14,15 +12,7 @@ export async function searchFlexRats(
   signal?: AbortSignal,
 ): Promise<FlexLookupResult> {
   const endpoint = flexRatsEndpoint();
-  if (!endpoint) {
-    return {
-      outcome: "error",
-      rats: [],
-      wallets: [],
-      truncated: false,
-      message: "Rat search is not configured on this site yet.",
-    };
-  }
+  if (!endpoint) return lookupFlexRats(wallets, { signal });
 
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (!import.meta.env.DEV) {

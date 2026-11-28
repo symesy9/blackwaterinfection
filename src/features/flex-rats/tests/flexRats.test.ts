@@ -172,6 +172,20 @@ describe("flex collection search", () => {
     expect(urls.every((url) => url.includes("/api/v2/tokens/") && !url.includes("tokennfttx"))).toBe(true);
   });
 
+  it("does not treat a cancelled search as an empty wallet", async () => {
+    clearFlexLookupCache();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      lookupFlexRats(["0x1111111111111111111111111111111111111111"], {
+        signal: controller.signal,
+        fetch: async () => {
+          throw new DOMException("Aborted", "AbortError");
+        },
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("returns an empty result only when the collection query succeeds", async () => {
     clearFlexLookupCache();
     const result = await lookupFlexRats(["0x1111111111111111111111111111111111111111"], {

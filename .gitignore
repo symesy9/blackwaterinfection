@@ -6,7 +6,7 @@ dist/.DS_Store
 tools/reveal-manager/output/
 tools/reveal-manager/imports/
 
-# Flex artwork library. The dev server reads RAT_ARTWORK_DIR. Do not commit the images.
+# Local artwork drops. The live site publishes the optimised WebP files at artwork/rats/.
 /public/artwork/
 /.local-artwork/
 

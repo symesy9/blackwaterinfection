@@ -24,6 +24,8 @@ const stagePaths = [
   "404.html",
   "CNAME",
   "assets/",
+  "artwork/",
+  "flex-rats/",
   "public/",
   "dist/",
   "src/",
